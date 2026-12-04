@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>픽셀아트 그리기 데모</title>
+<style>
+html,body{margin:0;height:100%;background:#0b0b10;overflow:hidden;display:grid;place-items:center}
+canvas{image-rendering:pixelated;image-rendering:crisp-edges;cursor:crosshair;touch-action:none}
+</style>
+</head>
+<body>
+<canvas id="c" width="320" height="180"></canvas>
+<script>
+"use strict";
+/* =====================================================================
+   픽셀아트 그리기 데모
+   핵심 아이디어
+   1) 게임 화면을 320×180의 작은 캔버스에 그리고, CSS로 정수배(×4 등) 확대
+      → image-rendering: pixelated 로 픽셀이 뭉개지지 않고 각지게 커짐
+   2) 선은 Canvas의 lineTo(부드러운 선) 대신 한 칸씩 픽셀을 찍어서 그림
+      → 흐릿한 경계(안티에일리어싱) 없이 진짜 도트로 보임
+   3) 도형 인식은 마우스의 정밀한 좌표(소수점)를 그대로 사용
+      → 보이는 건 픽셀, 판정은 정밀하게
+   ===================================================================== */
+const W = 320, H = 180;
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+let SCALE = 4;
+function fit() {
+  SCALE = Math.max(1, Math.floor(Math.min(innerWidth / W, innerHeight / H)));   // 정수배만 사용
+  cv.style.width = W * SCALE + 'px'; cv.style.height = H * SCALE + 'px';
+}
+addEventListener('resize', fit); fit();
+
+// ---------- 팔레트 (색 수를 제한해야 픽셀아트처럼 보임)
+const PAL = {
+  paper: '#e9dfc7', paper2: '#ddd0b3', paper3: '#d2c4a4',
+  ink: '#1c1a24', ink2: '#3a3546', red: '#c8323c', red2: '#8e1f2a',
+  K: '#1b1b2a', H: '#2a2438', h: '#4a3f63', S: '#f2c9a0', s: '#d9a37e', E: '#1b1b2a',
+  W: '#f4efe4', w: '#c9c0ad', R: '#c8323c', r: '#8e1f2a', B: '#7a5230', I: '#111111',
+  g1: '#2d2a3a', g2: '#4b4560', g3: '#f4efe4',
+};
+
+// ---------- 고정 시드 난수 (배경 질감이 매번 같게)
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+// ---------- 배경: 한지 질감을 픽셀 점으로 표현해서 한 번만 그려 둠
+const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
+(() => {
+  const g = bg.getContext('2d');
+  g.fillStyle = PAL.paper; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 900; i++) { g.fillStyle = rnd() < 0.6 ? PAL.paper2 : PAL.paper3; g.fillRect(rnd() * W | 0, rnd() * H | 0, 1, 1); }
+  for (let i = 0; i < 40; i++) {                       // 한지 섬유 결
+    g.fillStyle = PAL.paper2; let x = rnd() * W | 0, y = rnd() * H | 0;
+    for (let k = 0; k < 6; k++) { g.fillRect(x, y, 1, 1); x += 1; y += rnd() < 0.3 ? 1 : 0; }
+  }
+})();
+
+// ---------- 주인공 스프라이트: 문자열 = 픽셀 한 칸 (이미지 파일 없이 코드로 그림)
+const HERO = [
+  '......KKKK......',
+  '....KKHHHHKK....',
+  '...KHHHHHHHHK...',
+  '..KHHhHHHHhHHK..',
+  '..KHHHHHHHHHHKR.',
+  '..KHSSSSSSSSHKRR',
+  '..KHSESSSSESHK..',
+  '..KHSSSSSSSSHK..',
+  '..KHHSSssSSHHK..',
+  '...KHKSSSSKHK...',
+  '....KWWRRWWK....',
+  '...KWWWRRWWWK...',
+  '..KWWWWWWWWWWKB.',
+  '..KSWWWWWWWWSKB.',
+  '...KRRRRRRRRK.I.',
+  '...KRRRRRRRRK...',
+  '..KRRRrRRrRRRK..',
+  '..KRRRrRRrRRRK..',
+  '.KRRRRrRRrRRRRK.',
+  '.KKKKKKKKKKKKKK.',
+  '....KK....KK....',
+];
+const GHOST = [
+  '..KKKK..',
+  '.Kg2g2K.',
+  'Kg2g2g2K',
+  'Kg3Kg3KK',
+  'Kg2g2g2K',
+  'Kg1g2g1K',
+  'K.Kg1K.K',
+];
+function sprite(rows) {
+  const c = document.createElement('canvas'); c.width = rows[0].replace(/g\d/g, 'x').length; c.height = rows.length;
+  const g = c.getContext('2d');
+  rows.forEach((row, y) => {
+    let x = 0;
+    for (let i = 0; i < row.length; i++) {
+      let k = row[i]; if (k === 'g') { k = 'g' + row[++i]; }
+      if (k !== '.') { g.fillStyle = PAL[k]; g.fillRect(x, y, 1, 1); }
+      x++;
+    }
+  });
+  return c;
+}
+const heroImg = sprite(HERO), ghostImg = sprite(GHOST);
+
+// ---------- 상태
+const keys = {};
+const P = {x: 70, y: 100, face: 1, t: 0};
+let ghosts = [], stroke = null, marks = [], parts = [], flash = 0, label = null;
+for (let i = 0; i < 14; i++) ghosts.push({x: 180 + rnd() * 110, y: 40 + rnd() * 110, ph: rnd() * 6});
+
+// ---------- 입력 (e.code 사용 → 한글 입력 상태에서도 WASD 동작)
+addEventListener('keydown', e => keys[e.code] = true);
+addEventListener('keyup', e => keys[e.code] = false);
+const toGame = e => { const b = cv.getBoundingClientRect(); return {x: (e.clientX - b.left) / SCALE, y: (e.clientY - b.top) / SCALE}; };
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); stroke = [toGame(e)]; });
+cv.addEventListener('pointermove', e => {
+  if (!stroke) return;
+  const p = toGame(e), l = stroke[stroke.length - 1];
+  if (Math.hypot(p.x - l.x, p.y - l.y) >= 1) stroke.push(p);       // 정밀 좌표는 그대로 저장 (인식용)
+});
+cv.addEventListener('pointerup', () => finish());
+
+// ---------- 픽셀 선 그리기: 브레젠햄 알고리즘으로 칸을 하나씩 채움
+function plotLine(g, x0, y0, x1, y1, stamp) {
+  x0 |= 0; y0 |= 0; x1 |= 0; y1 |= 0;
+  const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  let err = dx + dy;
+  for (;;) {
+    stamp(g, x0, y0);
+    if (x0 === x1 && y0 === y1) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x0 += sx; }
+    if (e2 <= dx) { err += dx; y0 += sy; }
+  }
+}
+// 붓 도장: 2×2 먹 + 가장자리에 가끔 번진 점 → 먹붓 느낌
+function brush(color, color2) {
+  return (g, x, y) => {
+    g.fillStyle = color; g.fillRect(x, y, 2, 2);
+    const n = (x * 73 + y * 151) % 11;                    // 위치마다 고정된 번짐 (깜빡이지 않게)
+    if (n === 0) { g.fillStyle = color2; g.fillRect(x + 2, y, 1, 1); }
+    if (n === 5) { g.fillStyle = color2; g.fillRect(x - 1, y + 1, 1, 1); }
+  };
+}
+function drawStroke(g, pts, color, color2) {
+  const b = brush(color, color2);
+  for (let i = 1; i < pts.length; i++) plotLine(g, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y, b);
+}
+
+// ---------- 획 완료: 닫힌 도형이면 안의 요괴 봉인 (데모라 간단한 판정만)
+function finish() {
+  if (!stroke) return;
+  const pts = stroke; stroke = null;
+  if (pts.length < 5) return;
+  const gap = Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y);
+  let len = 0; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+  const closed = gap < Math.max(12, len * 0.15) && len > 40;
+  let hit = 0;
+  if (closed) {
+    for (const gh of ghosts) if (inPoly(gh.x + 4, gh.y + 4, pts)) {
+      gh.dead = true; hit++;
+      for (let k = 0; k < 10; k++) parts.push({x: gh.x + 4, y: gh.y + 4, vx: (rnd() - .5) * 3, vy: (rnd() - .5) * 3 - 1, t: 20 + rnd() * 15, c: rnd() < .5 ? PAL.ink : PAL.red});
+    }
+    ghosts = ghosts.filter(g => !g.dead);
+    marks.push({pts, t: 40, kind: 'seal'}); flash = hit ? 6 : 0;
+    label = {text: hit ? `봉인 x${hit}` : '봉인진', t: 50};
+  } else {
+    marks.push({pts, t: 30, kind: 'slash'});
+    label = {text: '일필', t: 40};
+  }
+  if (ghosts.length < 4) for (let i = 0; i < 10; i++) ghosts.push({x: 180 + rnd() * 110, y: 40 + rnd() * 110, ph: rnd() * 6});
+}
+function inPoly(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+// ---------- 픽셀 글자 (3×5 도트 숫자·기호 대신, 작은 한글은 비트맵 폰트가 필요해서 데모는 화면 위 텍스트를 정수 좌표로만 그림)
+function text(str, x, y, color) {
+  ctx.fillStyle = color; ctx.font = '8px monospace'; ctx.textBaseline = 'top';
+  ctx.fillText(str, x | 0, y | 0);
+}
+
+// ---------- 루프
+function update() {
+  const slow = stroke ? 0.3 : 1;
+  let dx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), dy = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
+  if (dx) P.face = dx;
+  if (dx || dy) { const l = Math.hypot(dx, dy); P.x += dx / l * 1.2; P.y += dy / l * 1.2; P.t++; }
+  P.x = Math.max(0, Math.min(W - 16, P.x)); P.y = Math.max(10, Math.min(H - 22, P.y));
+  for (const g of ghosts) {
+    g.ph += 0.05 * slow;
+    const ax = P.x - g.x, ay = P.y - g.y, d = Math.hypot(ax, ay) || 1;
+    g.x += ax / d * 0.25 * slow; g.y += ay / d * 0.25 * slow;
+  }
+  for (const p of parts) { p.x += p.vx; p.y += p.vy; p.vy += 0.08; p.t--; }
+  parts = parts.filter(p => p.t > 0);
+  for (const m of marks) m.t--; marks = marks.filter(m => m.t > 0);
+  if (label && --label.t <= 0) label = null;
+  if (flash > 0) flash--;
+}
+function draw() {
+  ctx.drawImage(bg, 0, 0);
+  if (stroke) { ctx.fillStyle = 'rgba(28,26,36,0.12)'; ctx.fillRect(0, 0, W, H); }   // 집중: 화면이 살짝 어두워짐
+  // 완성된 부적 자국: 봉인진은 붉은 인주색으로 바뀌었다가 사라짐
+  for (const m of marks) {
+    const blink = m.kind === 'seal' && m.t > 30 && (m.t >> 1) % 2;
+    if (m.t < 10 && (m.t % 2)) continue;                                              // 사라질 때 픽셀 깜빡임
+    drawStroke(ctx, m.pts, m.kind === 'seal' ? (blink ? PAL.ink : PAL.red) : PAL.ink, m.kind === 'seal' ? PAL.red2 : PAL.ink2);
+  }
+  // 요괴
+  for (const g of ghosts) ctx.drawImage(ghostImg, g.x | 0, (g.y + Math.sin(g.ph) * 1.5) | 0);
+  // 주인공 (방향 전환은 좌우 반전, 걸을 때 1픽셀 위아래)
+  const bob = (P.t >> 3) % 2;
+  ctx.save();
+  if (P.face < 0) { ctx.translate((P.x | 0) + 16, (P.y | 0) - bob); ctx.scale(-1, 1); ctx.drawImage(heroImg, 0, 0); }
+  else ctx.drawImage(heroImg, P.x | 0, (P.y | 0) - bob);
+  ctx.restore();
+  // 그리는 중인 먹선
+  if (stroke && stroke.length > 1) {
+    drawStroke(ctx, stroke, PAL.ink, PAL.ink2);
+    ctx.fillStyle = PAL.red; const s = stroke[0];                                     // 시작점 표시 (붉은 점 4개)
+    for (const [ox, oy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) ctx.fillRect((s.x | 0) + ox, (s.y | 0) + oy, 1, 1);
+  }
+  for (const p of parts) { ctx.fillStyle = p.c; ctx.fillRect(p.x | 0, p.y | 0, 1, 1); }
+  if (flash) { ctx.fillStyle = 'rgba(200,50,60,0.15)'; ctx.fillRect(0, 0, W, H); }
+  // UI: 먹물 게이지 (도트)
+  ctx.fillStyle = PAL.ink; ctx.fillRect(6, 6, 52, 6);
+  ctx.fillStyle = PAL.paper; ctx.fillRect(7, 7, 50, 4);
+  ctx.fillStyle = PAL.ink2; ctx.fillRect(7, 7, 36, 4);
+  text('먹', 61, 4, PAL.ink);
+  if (label) text(label.text, 140, 14, label.text.startsWith('봉인') ? PAL.red : PAL.ink);
+  text('WASD 이동 / 드래그로 부적 그리기', 6, H - 12, PAL.ink2);
+}
+function loop() { update(); draw(); requestAnimationFrame(loop); }
+loop();
+window.__demo = {get stroke() { return stroke; }, set stroke(v) { stroke = v; }, finish, P, ghosts: () => ghosts};
+</script>
+</body>
+</html>

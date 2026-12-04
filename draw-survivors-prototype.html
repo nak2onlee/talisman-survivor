@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>그리기 서바이버 프로토타입</title>
+<style>
+html,body{margin:0;height:100%;background:#0d1117;overflow:hidden}
+canvas{display:block;margin:0 auto;background:#141c24;cursor:crosshair;touch-action:none}
+</style>
+</head>
+<body>
+<canvas id="c" width="1280" height="720"></canvas>
+<script>
+"use strict";
+/* =========================================================================
+   그리기 서바이버 - 프로토타입
+   조작: WASD/방향키 이동, 마우스 드래그로 그리기, R 재시작
+   - 그리는 동안 시간이 느려지고 잉크가 줄어듦
+   - 열린 선  : 선에 닿은 적에게 피해 (베기)
+   - 지그재그 : 선을 따라 번개, 넓은 범위에 큰 피해
+   - 닫힌 원  : 안에 갇힌 적 전부 처치
+   - 삼각형   : 안의 적 처치 + 바깥으로 폭발
+   - 사각형   : 안의 적을 3초간 얼림
+   ========================================================================= */
+const W = 1280, H = 720;
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+
+function fit() {
+  const s = Math.min(innerWidth / W, innerHeight / H);
+  cv.style.width = W * s + 'px'; cv.style.height = H * s + 'px';
+  cv.style.marginTop = (innerHeight - H * s) / 2 + 'px';
+}
+addEventListener('resize', fit); fit();
+
+/* ======================= 1. 도형 인식기 ($1 Unistroke) =======================
+   워싱턴 대학교에서 발표한 간단한 손그림 인식 알고리즘.
+   그린 점들을 64개로 다시 뽑고 → 회전·크기·위치를 맞춘 뒤 →
+   미리 만들어 둔 모양(템플릿)과의 평균 거리로 가장 닮은 모양을 고름.
+   머신러닝이 필요 없고 코드 100줄 정도라 HTML 한 파일에 넣기 좋음. */
+const R = (() => {
+  const N = 64, SIZE = 250, HALF_DIAG = 0.5 * Math.sqrt(2 * SIZE * SIZE);
+  const ANGLE = 45 * Math.PI / 180, PREC = 2 * Math.PI / 180, PHI = 0.5 * (-1 + Math.sqrt(5));
+
+  const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+  const pathLen = p => { let d = 0; for (let i = 1; i < p.length; i++) d += dist(p[i - 1], p[i]); return d; };
+  const centroid = p => { let x = 0, y = 0; for (const q of p) { x += q.x; y += q.y; } return {x: x / p.length, y: y / p.length}; };
+
+  function resample(pts, n) {
+    const I = pathLen(pts) / (n - 1); let D = 0;
+    const src = pts.map(p => ({x: p.x, y: p.y})), out = [{...src[0]}];
+    for (let i = 1; i < src.length; i++) {
+      const d = dist(src[i - 1], src[i]);
+      if (D + d >= I && d > 0) {
+        const t = (I - D) / d;
+        const q = {x: src[i - 1].x + t * (src[i].x - src[i - 1].x), y: src[i - 1].y + t * (src[i].y - src[i - 1].y)};
+        out.push(q); src.splice(i, 0, q); D = 0;
+      } else D += d;
+    }
+    while (out.length < n) out.push({...src[src.length - 1]});
+    return out.slice(0, n);
+  }
+  function rotateBy(p, a) {
+    const c = centroid(p), cos = Math.cos(a), sin = Math.sin(a);
+    return p.map(q => ({x: (q.x - c.x) * cos - (q.y - c.y) * sin + c.x, y: (q.x - c.x) * sin + (q.y - c.y) * cos + c.y}));
+  }
+  function normalize(pts) {
+    let p = resample(pts, N);
+    const c = centroid(p);
+    p = rotateBy(p, -Math.atan2(c.y - p[0].y, c.x - p[0].x));        // 시작점 방향 기준으로 회전 맞추기
+    let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+    for (const q of p) { minX = Math.min(minX, q.x); maxX = Math.max(maxX, q.x); minY = Math.min(minY, q.y); maxY = Math.max(maxY, q.y); }
+    const w = Math.max(maxX - minX, 1), h = Math.max(maxY - minY, 1);
+    p = p.map(q => ({x: q.x * SIZE / w, y: q.y * SIZE / h}));            // 크기 맞추기
+    const c2 = centroid(p);
+    return p.map(q => ({x: q.x - c2.x, y: q.y - c2.y}));                  // 위치 맞추기
+  }
+  const pathDist = (a, b) => { let d = 0; for (let i = 0; i < a.length; i++) d += dist(a[i], b[i]); return d / a.length; };
+  function bestAngleDist(p, t) {
+    let a = -ANGLE, b = ANGLE;
+    let x1 = PHI * a + (1 - PHI) * b, f1 = pathDist(rotateBy(p, x1), t);
+    let x2 = (1 - PHI) * a + PHI * b, f2 = pathDist(rotateBy(p, x2), t);
+    while (Math.abs(b - a) > PREC) {
+      if (f1 < f2) { b = x2; x2 = x1; f2 = f1; x1 = PHI * a + (1 - PHI) * b; f1 = pathDist(rotateBy(p, x1), t); }
+      else { a = x1; x1 = x2; f1 = f2; x2 = (1 - PHI) * a + PHI * b; f2 = pathDist(rotateBy(p, x2), t); }
+    }
+    return Math.min(f1, f2);
+  }
+
+  // ---- 템플릿 만들기: 시작점과 그리는 방향(시계/반시계)이 달라도 인식되도록 여러 버전 생성
+  const templates = [];
+  function addClosed(name, verts) {
+    const ring = [];
+    for (let i = 0; i < verts.length; i++) {
+      const a = verts[i], b = verts[(i + 1) % verts.length];
+      for (let k = 0; k < 16; k++) ring.push({x: a.x + (b.x - a.x) * k / 16, y: a.y + (b.y - a.y) * k / 16});
+    }
+    for (let s = 0; s < verts.length; s++) {
+      const start = s * 16;
+      const fwd = ring.slice(start).concat(ring.slice(0, start + 1));
+      templates.push({name, pts: normalize(fwd)});
+      templates.push({name, pts: normalize(fwd.slice().reverse())});
+    }
+  }
+  const poly = (n, rot) => Array.from({length: n}, (_, i) => ({x: Math.cos(rot + i * 2 * Math.PI / n) * 100, y: Math.sin(rot + i * 2 * Math.PI / n) * 100}));
+  addClosed('circle', poly(32, 0));
+  addClosed('triangle', poly(3, -Math.PI / 2));
+  addClosed('square', poly(4, Math.PI / 4));
+  for (const peaks of [3, 4, 5]) {                                           // 지그재그 (꺾임 수가 달라도 인식)
+    const z = []; for (let i = 0; i <= peaks * 2; i++) z.push({x: i * 30, y: i % 2 ? -45 : 0});
+    templates.push({name: 'zigzag', pts: normalize(z)});
+    templates.push({name: 'zigzag', pts: normalize(z.slice().reverse())});
+  }
+
+  function recognize(pts, allowed) {
+    const p = normalize(pts);
+    let best = null, bestD = Infinity;
+    for (const t of templates) {
+      if (!allowed.includes(t.name)) continue;
+      const d = bestAngleDist(p, t.pts);
+      if (d < bestD) { bestD = d; best = t.name; }
+    }
+    return {name: best, score: 1 - bestD / HALF_DIAG};
+  }
+  return {recognize, pathLen, dist, resample};
+})();
+
+/* ======================= 1-2. 닫힌 도형 분류 (꼭짓점 세기 + 둥근 정도) =======================
+   $1은 삐뚤빼뚤한 삼각형·사각형에 약해서, 닫힌 도형은 더 단순하고 튼튼한 방법을 씀.
+   ① 도형을 64개 점으로 고르게 다시 뽑아 손떨림을 줄이고
+   ② 둥근 정도 = 4π×넓이 ÷ 둘레²  (원 1.0, 정사각형 0.79, 정삼각형 0.60)
+   ③ 다각형 단순화(RDP)로 꼭짓점 개수를 셈  */
+function rdp(pts, eps) {
+  if (pts.length < 3) return pts.slice();
+  const a = pts[0], b = pts[pts.length - 1];
+  let idx = -1, best = 0;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p = pts[i], dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1;
+    const d = Math.abs(dy * p.x - dx * p.y + b.x * a.y - b.y * a.x) / L;
+    if (d > best) { best = d; idx = i; }
+  }
+  if (best <= eps) return [a, b];
+  const left = rdp(pts.slice(0, idx + 1), eps), right = rdp(pts.slice(idx), eps);
+  return left.slice(0, -1).concat(right);
+}
+function classifyClosed(loop) {
+  const p = R.resample(loop, 64);
+  const area = polyArea(p);
+  let per = 0; for (let i = 0; i < p.length; i++) per += R.dist(p[i], p[(i + 1) % p.length]);
+  const round = 4 * Math.PI * area / (per * per);
+  // 서로 가장 먼 두 점으로 나눠서 양쪽을 단순화 (닫힌 도형용 RDP)
+  let i0 = 0, i1 = 0, far = 0;
+  for (let i = 0; i < p.length; i++) for (let j = i + 1; j < p.length; j++) {
+    const d = R.dist(p[i], p[j]); if (d > far) { far = d; i0 = i; i1 = j; }
+  }
+  const eps = far * 0.09;
+  const half1 = rdp(p.slice(i0, i1 + 1), eps);
+  const half2 = rdp(p.slice(i1).concat(p.slice(0, i0 + 1)), eps);
+  let verts = half1.slice(0, -1).concat(half2.slice(0, -1));
+  // 거의 일직선인 꼭짓점은 제거 (변 중간의 작은 흔들림)
+  let changed = true;
+  while (changed && verts.length > 3) {
+    changed = false;
+    for (let i = 0; i < verts.length; i++) {
+      const a = verts[(i - 1 + verts.length) % verts.length], b = verts[i], c = verts[(i + 1) % verts.length];
+      const t1 = Math.atan2(b.y - a.y, b.x - a.x), t2 = Math.atan2(c.y - b.y, c.x - b.x);
+      let turn = Math.abs(t2 - t1); if (turn > Math.PI) turn = 2 * Math.PI - turn;
+      if (turn < 0.45) { verts.splice(i, 1); changed = true; break; }   // 약 26° 미만으로 꺾이면 꼭짓점 아님
+    }
+  }
+  const n = verts.length;
+  let name;
+  if (round > 0.87) name = 'circle';
+  else if (n === 3) name = 'triangle';
+  else if (n === 4) name = 'square';
+  else name = round < 0.68 ? 'triangle' : round < 0.84 ? 'square' : 'circle';
+  return {name, score: round, corners: n};
+}
+
+/* ======================= 2. 획 분석 (닫힘 판정 → 도형 분류) ======================= */
+function segIntersect(a, b, c, d) {
+  const den = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x);
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((c.x - a.x) * (d.y - c.y) - (c.y - a.y) * (d.x - c.x)) / den;
+  const u = ((c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)) / den;
+  return (t > 0 && t < 1 && u > 0 && u < 1) ? {x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y)} : null;
+}
+function polyArea(p) { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a.x * b.y - b.x * a.y; } return Math.abs(s) / 2; }
+
+function analyzeStroke(pts) {
+  if (pts.length < 4) return {type: 'none'};
+  const len = R.pathLen(pts);
+  if (len < 40) return {type: 'none'};
+  // (1) 닫힌 도형인가? - 끝점이 시작점 근처이거나, 선이 자기 자신과 교차하면 닫힌 것으로 봄
+  let loop = null;
+  // ① 선이 자기 자신과 교차하면 그 교차점까지를 닫힌 도형으로 봄 (넘겨 그린 경우 꼬리 제거)
+  //    단, 손떨림으로 생긴 아주 작은 고리는 무시
+  for (let j = pts.length - 1; j >= 3 && !loop; j--) {
+    for (let i = 0; i < j - 2; i++) {
+      const hit = segIntersect(pts[i], pts[i + 1], pts[j - 1], pts[j]);
+      if (!hit) continue;
+      const cand = [hit, ...pts.slice(i + 1, j), hit];
+      if (R.pathLen(cand) > 150 && polyArea(cand) > 2500) { loop = cand; break; }
+    }
+  }
+  // ② 교차는 없지만 끝점이 시작점 근처면 닫힌 것으로 봄 (살짝 못 닫은 경우)
+  const gap = R.dist(pts[0], pts[pts.length - 1]);
+  if (!loop && gap < Math.max(45, len * 0.12) && len > 150) loop = pts.slice();
+  if (loop && polyArea(loop) > 2500 && R.pathLen(loop) > 150) {
+    const r = classifyClosed(loop);
+    return {type: r.name, score: r.score, corners: r.corners, poly: loop};
+  }
+  // (2) 열린 선: 거의 직선이면 베기, 아니면 지그재그인지 확인
+  const straightness = R.dist(pts[0], pts[pts.length - 1]) / len;
+  if (straightness > 0.85) return {type: 'slash', score: straightness, line: pts};
+  const r = R.recognize(pts, ['zigzag']);
+  if (r.score > 0.75) return {type: 'zigzag', score: r.score, line: pts};
+  return {type: 'slash', score: r.score, line: pts};
+}
+
+/* ======================= 3. 게임 상태 ======================= */
+const S = {};
+const keys = {};
+let stroke = null;            // 지금 그리고 있는 점들
+let effects = [], particles = [], frozenZones = [];
+let enemies = [];
+let toast = null;
+
+function reset() {
+  Object.assign(S, {hp: 5, score: 0, time: 0, ink: 100, inkMax: 100, spawnT: 0, over: false, shake: 0, kills: 0,
+    px: W / 2, py: H / 2, inv: 0});
+  enemies = []; effects = []; particles = []; frozenZones = []; stroke = null; toast = null;
+}
+reset();
+
+function spawnEnemy(x, y) {
+  if (x === undefined) {
+    const s = Math.random() * 4 | 0, r = Math.random();
+    [x, y] = s === 0 ? [r * W, -15] : s === 1 ? [r * W, H + 15] : s === 2 ? [-15, r * H] : [W + 15, r * H];
+  }
+  const tough = Math.random() < Math.min(0.3, S.time / 200);
+  enemies.push({x, y, hp: tough ? 4 : 2, max: tough ? 4 : 2, r: tough ? 13 : 10, sp: tough ? 0.9 : 1.3, frozen: 0, flash: 0});
+}
+
+/* ======================= 4. 입력 ======================= */
+addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; if (e.key.toLowerCase() === 'r') reset(); });
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+function toGame(e) { const b = cv.getBoundingClientRect(); return {x: (e.clientX - b.left) * W / b.width, y: (e.clientY - b.top) * H / b.height}; }
+cv.addEventListener('pointerdown', e => {
+  if (S.over) { reset(); return; }
+  if (S.ink < 5) { showToast('잉크 부족!', '#ff6b6b'); return; }
+  cv.setPointerCapture(e.pointerId);
+  stroke = [toGame(e)];
+});
+cv.addEventListener('pointermove', e => {
+  if (!stroke) return;
+  const p = toGame(e), last = stroke[stroke.length - 1];
+  const d = Math.hypot(p.x - last.x, p.y - last.y);
+  if (d < 4) return;
+  const cost = d * 0.06;                                  // 길게 그릴수록 잉크 소모
+  if (S.ink < cost) { finishStroke(); return; }
+  S.ink -= cost; stroke.push(p);
+});
+cv.addEventListener('pointerup', () => finishStroke());
+
+/* ======================= 5. 그리기 결과 → 효과 ======================= */
+function pointInPoly(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+function distToPolyline(x, y, line) {
+  let best = 1e9;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], b = line[i], dx = b.x - a.x, dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    best = Math.min(best, Math.hypot(x - a.x - t * dx, y - a.y - t * dy));
+  }
+  return best;
+}
+const NAMES = {slash: '베기', zigzag: '번개', circle: '봉인', triangle: '폭발', square: '빙결'};
+const COLORS = {slash: '#e8f1ff', zigzag: '#ffe45c', circle: '#8be9fd', triangle: '#ff7a59', square: '#9ecbff'};
+
+function hurt(e, dmg, color) {
+  e.hp -= dmg; e.flash = 6;
+  if (e.hp <= 0) { e.dead = true; S.kills++; S.score += 10; burst(e.x, e.y, color, 8); }
+}
+function finishStroke() {
+  if (!stroke) return;
+  const pts = stroke; stroke = null;
+  const res = analyzeStroke(pts);
+  window.lastResult = {type: res.type, score: res.score};
+  if (res.type === 'none') return;
+  let hits = 0;
+  if (res.type === 'slash' || res.type === 'zigzag') {
+    const width = res.type === 'zigzag' ? 34 : 16, dmg = res.type === 'zigzag' ? 3 : 1;
+    for (const e of enemies) if (distToPolyline(e.x, e.y, res.line) < width + e.r) { hurt(e, dmg, COLORS[res.type]); hits++; }
+    effects.push({kind: 'line', pts: res.line, color: COLORS[res.type], t: 18, zig: res.type === 'zigzag'});
+  } else {
+    const poly = res.poly;
+    for (const e of enemies) if (pointInPoly(e.x, e.y, poly)) {
+      hits++;
+      if (res.type === 'square') e.frozen = 180; else hurt(e, 99, COLORS[res.type]);
+    }
+    if (res.type === 'triangle') {                         // 삼각형: 도형 밖으로 폭발 피해
+      let cx = 0, cy = 0; for (const p of poly) { cx += p.x; cy += p.y; } cx /= poly.length; cy /= poly.length;
+      let rad = 0; for (const p of poly) rad = Math.max(rad, Math.hypot(p.x - cx, p.y - cy));
+      rad += 70;
+      for (const e of enemies) if (!e.dead && Math.hypot(e.x - cx, e.y - cy) < rad) { hurt(e, 2, COLORS.triangle); hits++; }
+      effects.push({kind: 'ring', x: cx, y: cy, r: rad, color: COLORS.triangle, t: 22});
+      S.shake = 12;
+    }
+    if (res.type === 'square') frozenZones.push({poly, t: 180});
+    effects.push({kind: 'poly', pts: poly, color: COLORS[res.type], t: 24});
+    if (hits >= 5) S.shake = Math.max(S.shake, 8);
+  }
+  // 한 번에 많이 잡으면 잉크 회복 → "몰아서 크게 그리기"를 보상
+  if (hits >= 3) S.ink = Math.min(S.inkMax, S.ink + hits * 2.5);
+  showToast(`${NAMES[res.type]}${hits ? ` ×${hits}` : ''}`, COLORS[res.type]);
+}
+function showToast(text, color) { toast = {text, color, t: 50}; }
+function burst(x, y, color, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, s = 1 + Math.random() * 3;
+    particles.push({x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 25 + Math.random() * 15, color});
+  }
+}
+
+/* ======================= 6. 업데이트 ======================= */
+function update() {
+  if (S.over) return;
+  const slow = stroke ? 0.3 : 1;                          // 그리는 동안 시간이 느려짐
+  S.time += slow / 60;
+  // 플레이어 이동 (그리는 중에도 조금은 움직일 수 있게)
+  let dx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
+  let dy = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0);
+  if (dx || dy) { const l = Math.hypot(dx, dy); S.px += dx / l * 3.2 * (stroke ? 0.5 : 1); S.py += dy / l * 3.2 * (stroke ? 0.5 : 1); }
+  S.px = Math.max(15, Math.min(W - 15, S.px)); S.py = Math.max(15, Math.min(H - 15, S.py));
+  // 잉크 자연 회복
+  if (!stroke) S.ink = Math.min(S.inkMax, S.ink + 0.12);
+  // 적 생성: 시간이 지날수록 빨라짐
+  S.spawnT += slow;
+  const interval = Math.max(6, 40 - S.time * 0.5);
+  while (S.spawnT > interval) { S.spawnT -= interval; spawnEnemy(); }
+  // 적 이동
+  for (const e of enemies) {
+    if (e.flash) e.flash--;
+    if (e.frozen > 0) { e.frozen -= slow; continue; }
+    const ddx = S.px - e.x, ddy = S.py - e.y, d = Math.hypot(ddx, ddy) || 1;
+    e.x += ddx / d * e.sp * slow; e.y += ddy / d * e.sp * slow;
+    if (d < e.r + 12 && S.inv <= 0) {
+      S.hp--; S.inv = 60; S.shake = 10; e.dead = true; burst(e.x, e.y, '#ff4d6d', 12);
+      if (S.hp <= 0) S.over = true;
+    }
+  }
+  if (S.inv > 0) S.inv--;
+  enemies = enemies.filter(e => !e.dead);
+  for (const p of particles) { p.x += p.vx; p.y += p.vy; p.vx *= 0.94; p.vy *= 0.94; p.t--; }
+  particles = particles.filter(p => p.t > 0);
+  for (const f of effects) f.t--; effects = effects.filter(f => f.t > 0);
+  for (const z of frozenZones) z.t -= slow; frozenZones = frozenZones.filter(z => z.t > 0);
+  if (toast && --toast.t <= 0) toast = null;
+  if (S.shake > 0) S.shake *= 0.85;
+}
+
+/* ======================= 7. 그리기 ======================= */
+function pathOf(pts, close) {
+  ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  if (close) ctx.closePath();
+}
+function draw() {
+  ctx.save();
+  if (S.shake > 0.5) ctx.translate((Math.random() - 0.5) * S.shake, (Math.random() - 0.5) * S.shake);
+  ctx.fillStyle = stroke ? '#10161d' : '#141c24'; ctx.fillRect(-20, -20, W + 40, H + 40);
+  // 격자 배경
+  ctx.strokeStyle = '#1c2732'; ctx.lineWidth = 1; ctx.beginPath();
+  for (let x = 0; x < W; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+  for (let y = 0; y < H; y += 40) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+  ctx.stroke();
+  for (const z of frozenZones) { ctx.fillStyle = 'rgba(158,203,255,0.12)'; pathOf(z.poly, true); ctx.fill(); }
+  // 적
+  for (const e of enemies) {
+    ctx.fillStyle = e.flash ? '#fff' : e.frozen > 0 ? '#9ecbff' : e.max > 2 ? '#c44569' : '#e06c75';
+    ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2); ctx.fill();
+  }
+  // 플레이어
+  if (!(S.inv > 0 && (S.inv >> 2) % 2)) {
+    ctx.fillStyle = '#7fd8ff'; ctx.beginPath(); ctx.arc(S.px, S.py, 12, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+  }
+  // 효과
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const f of effects) {
+    ctx.globalAlpha = Math.min(1, f.t / 12);
+    ctx.strokeStyle = f.color; ctx.shadowColor = f.color; ctx.shadowBlur = 16;
+    if (f.kind === 'line') { ctx.lineWidth = f.zig ? 10 : 6; pathOf(f.pts, false); ctx.stroke(); }
+    if (f.kind === 'poly') { ctx.lineWidth = 5; pathOf(f.pts, true); ctx.stroke(); ctx.fillStyle = f.color + '33'; ctx.fill(); }
+    if (f.kind === 'ring') { ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (1.2 - f.t / 22 * 0.2), 0, Math.PI * 2); ctx.stroke(); }
+  }
+  ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+  for (const p of particles) { ctx.globalAlpha = p.t / 40; ctx.fillStyle = p.color; ctx.fillRect(p.x - 2, p.y - 2, 4, 4); }
+  ctx.globalAlpha = 1;
+  // 그리는 중인 선
+  if (stroke && stroke.length > 1) {
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4; ctx.shadowColor = '#8be9fd'; ctx.shadowBlur = 12;
+    pathOf(stroke, false); ctx.stroke(); ctx.shadowBlur = 0;
+    // 시작점 표시 (여기로 돌아오면 닫힌 도형)
+    ctx.strokeStyle = '#8be9fd'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(stroke[0].x, stroke[0].y, 14, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+  // UI
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 18px system-ui,sans-serif';
+  ctx.fillText(`HP ${'♥'.repeat(Math.max(0, S.hp))}`, 20, 32);
+  ctx.fillText(`점수 ${S.score}   처치 ${S.kills}   ${S.time.toFixed(0)}초`, 20, 60);
+  ctx.fillStyle = '#2a3542'; ctx.fillRect(20, 74, 220, 12);
+  ctx.fillStyle = '#8be9fd'; ctx.fillRect(20, 74, 220 * S.ink / S.inkMax, 12);
+  ctx.fillStyle = '#9fb0c0'; ctx.font = '13px system-ui,sans-serif'; ctx.fillText('잉크', 248, 85);
+  ctx.textAlign = 'right';
+  ctx.fillText('선: 베기 · 지그재그: 번개 · 원: 봉인 · 삼각형: 폭발 · 사각형: 빙결', W - 20, 30);
+  ctx.fillText('WASD 이동 · 마우스 드래그로 그리기 · R 재시작', W - 20, 50);
+  ctx.textAlign = 'center';
+  if (toast) { ctx.globalAlpha = Math.min(1, toast.t / 15); ctx.fillStyle = toast.color; ctx.font = 'bold 34px system-ui,sans-serif'; ctx.fillText(toast.text, W / 2, 110); ctx.globalAlpha = 1; }
+  if (S.over) {
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 48px system-ui,sans-serif'; ctx.fillText('게임 오버', W / 2, H / 2 - 20);
+    ctx.font = '22px system-ui,sans-serif'; ctx.fillText(`점수 ${S.score} · 클릭해서 다시 시작`, W / 2, H / 2 + 25);
+  }
+  ctx.textAlign = 'left';
+}
+
+/* ======================= 8. 루프 ======================= */
+let paused = new URLSearchParams(location.search).has('test');
+function loop() { if (!paused) update(); draw(); requestAnimationFrame(loop); }
+loop();
+
+// ---- 테스트용 함수 (게임 플레이에는 영향 없음)
+window.__test = {
+  analyzeStroke, S, get enemies() { return enemies; },
+  clearEnemies() { enemies = []; },
+  spawnAt(x, y) { spawnEnemy(x, y); },
+  step(n) { for (let i = 0; i < n; i++) update(); },
+  setPaused(v) { paused = v; },
+};
+</script>
+</body>
+</html>
