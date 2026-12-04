@@ -52,3 +52,50 @@ const Orbs = (() => {
   }
   return {drop, merge, update, draw, clear() { list = []; combo = 0; }, get count() { return list.length; }, get list() { return list; }};
 })();
+
+/* =========================================================================
+   체력 회복 약초 — 거대 요괴가 일정 확률로 떨어뜨림
+   체력이 가득 차 있으면 줍지 않고 바닥에 남는다 (위급할 때 주우러 가도록)
+   ========================================================================= */
+const HealItems = (() => {
+  let list = [];
+  function drop(x, y) {
+    if (list.length >= CFG.heal.maxOnField) return;
+    list.push({x, y, vy: -60, z: 0, t: 0});
+    FX.text(x, y - 18, '약초!', PAL.Y, 'small', 0.9, -20);
+  }
+  function update(dt, P) {
+    for (const it of list) {
+      it.t += dt;
+      if (it.t < 0.5) { it.z = Math.max(0, it.z - it.vy * dt); it.vy += 240 * dt; if (it.z === 0 && it.vy > 0) it.vy = 0; }  // 툭 튀어나옴
+      if (P.hp >= P.maxHp || it.t < 0.4) continue;
+      if (Math.hypot(P.x - it.x, P.y - 6 - it.y) < CFG.heal.pickup + 4) {
+        it.gone = true;
+        P.hp = Math.min(P.maxHp, P.hp + CFG.heal.amount);
+        Sfx.heal();
+        FX.text(P.x, P.y - 34, `체력 +${CFG.heal.amount}`, PAL.red3, 'bold', 1.0, -22);
+        FX.burst(P.x, P.y - 12, 14, [PAL.red3, PAL.white, PAL.Y], 60, 0.6);
+      }
+    }
+    if (list.some(i => i.gone)) list = list.filter(i => !i.gone);
+  }
+  function draw(g, cx, cy, t) {
+    for (const it of list) {
+      const sx = Math.round(it.x - cx), sy = Math.round(it.y - cy - it.z + Math.sin(t * 3 + it.x) * 1);
+      if (sx < -10 || sy < -12 || sx > W + 10 || sy > H + 12) continue;
+      g.fillStyle = 'rgba(28,26,36,0.35)'; g.fillRect(sx - 3, Math.round(it.y - cy) + 4, 7, 1);
+      // 눈에 띄게: 붉은 점선 고리가 맥박치듯 커졌다 작아짐
+      const ringR = 8 + Math.round((Math.sin(t * 4 + it.x) + 1) * 1.5), ringY = Math.round(it.y - cy) - 1;
+      g.fillStyle = PAL.red3;
+      for (let k = 0; k < 20; k++) {
+        if (k % 4 === ((t * 8) | 0) % 4) continue;                      // 도는 점선
+        const a = k / 20 * TAU;
+        g.fillRect(Math.round(sx + Math.cos(a) * ringR), Math.round(ringY + Math.sin(a) * ringR * 0.6), 1, 1);
+      }
+      // 반짝임: 1초에 한 번 테두리가 하얗게
+      const img = (t * 2 + it.x) % 2 < 0.25 ? ICON.herbShine : ICON.herb;
+      g.drawImage(img, sx - (img.width >> 1), sy - img.height + 4);
+    }
+  }
+  return {drop, update, draw, clear() { list = []; }, get count() { return list.length; }};
+})();

@@ -230,7 +230,8 @@ const UI = (() => {
     demoCard(g, W / 2 - 200, 76, 'slash', demoLine, false);
     demoCard(g, W / 2 + 10, 76, 'seal', demoCircle, true);
     drawText(g, 'WASD 이동 · 마우스 왼쪽 버튼을 누른 채 그리기 · 그리는 동안 시간이 느려진다', W / 2, 274, 'small', PAL.cream, 'center', PAL.ink);
-    drawText(g, '한 획으로 3마리 이상 맞히면 먹물이 회복된다 · ESC/스페이스바 일시정지', W / 2, 288, 'small', PAL.cream, 'center', PAL.ink);
+    drawText(g, '한 획으로 3마리 이상 맞히면 먹물이 회복된다 · 거대 요괴는 가끔 체력을 채우는 약초를 떨군다', W / 2, 288, 'small', PAL.cream, 'center', PAL.ink);
+    drawText(g, 'ESC/스페이스바 일시정지', W / 2, 300, 'small', PAL.cream, 'center', PAL.ink);
     if (((Game.introT * 2) | 0) % 2 === 0) drawText(g, '클릭하거나 스페이스바를 눌러 시작', W / 2, 318, 'bold', PAL.white, 'center', PAL.ink);
   }
 
@@ -412,7 +413,7 @@ const UI = (() => {
       if (res.cornerPts) for (const p of res.cornerPts) pxRect(g, p.x - cx - 2, p.y - cy - 2, 5, 5, PAL.red3);
     }
     const lines = [
-      `FPS ${G.fps || 0} · 요괴 ${EN.n} · 구슬 ${Orbs.count}`,
+      `FPS ${G.fps || 0} · 요괴 ${EN.n} · 구슬 ${Orbs.count} · 약초 ${HealItems.count}`,
       r && r.res ? `인식: ${r.res.type}${r.res.closedBy ? ` (닫힘: ${r.res.closedBy})` : ''}` : '인식: -',
       r && r.res && r.res.round != null ? `둥근 정도 ${r.res.round.toFixed(2)} · 꼭짓점 ${r.res.corners}` : '',
       r && r.res && r.res.reversals != null ? `반대로 꺾임 ${r.res.reversals} · 직선도 ${(r.res.straightness || 0).toFixed(2)}` : '',

@@ -38,6 +38,7 @@ const Talismans = (() => {
       FX.inkScatter(EN.x[i], EN.y[i], giant ? 26 : 9, EN.bind[i] > 0);
       if (giant) FX.shake(3);
       Orbs.drop(EN.x[i], EN.y[i], giant ? CFG.enemy.giant.xp : CFG.enemy.jabgwi.xp);
+      if (giant && Math.random() < CFG.heal.giantChance) HealItems.drop(EN.x[i], EN.y[i]);
       Game.kills++; Game.score += giant ? 50 : 10;
       Sfx.kill();
       return true;

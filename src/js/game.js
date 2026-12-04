@@ -67,7 +67,7 @@ const Game = {
   },
   // 막 시작: 화면의 요괴와 바닥 효과는 초기화, 먹물 가득
   resetAct() {
-    EN.clear(); Orbs.clear(); Talismans.clear(); Boss.clear(); FX.clear();
+    EN.clear(); Orbs.clear(); HealItems.clear(); Talismans.clear(); Boss.clear(); FX.clear();
     this.unlocked = ACTS[this.act].unlocked.slice();
     this.t = 0; this.time = 0;
     this.ink = this.inkMax();
@@ -355,6 +355,7 @@ const Game = {
     Talismans.updateGuard(wdt, this.time);
     const range = this.bossDefeated ? 9999 : CFG.orb.pickup + ABIL.magnet.range[this.abil.magnet];
     Orbs.update(wdt, P, range, v => this.gainXp(v));
+    HealItems.update(wdt, P);
     EN.compact();
     Orbs.merge(this.cam.x, this.cam.y);
     FX.update(wdt, dt);
@@ -391,6 +392,7 @@ const Game = {
     Talismans.drawMarks(g, cx, cy, this.time);
     // 그리는 동안 화면이 살짝 어두워짐 (정신 집중일수록 더)
     if (this.stroke) { g.fillStyle = `rgba(20,18,30,${ABIL.focus.dark[this.abil.focus]})`; g.fillRect(0, 0, W, H); }
+    HealItems.draw(g, cx, cy, this.realTime);
     Orbs.draw(g, cx, cy, this.realTime);
     EN.draw(g, cx, cy, this.realTime);
     this.drawPlayer(g, cx, cy);

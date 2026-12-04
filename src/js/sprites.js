@@ -139,6 +139,8 @@ function bossFrame(mode, f) {
 // ---------- 작은 그림들
 const ICON_ROWS = {
   orb: ['.TT.', 'TWWT', 'TWTT', '.TT.'],
+  herb: ['..K.K..', '.KgKgK.', '..KgK..', '.KYKYK.', 'KYYyYYK', 'KYRRRYK', '.KYYyK.', '.KYyYK.', 'KyK.KyK', 'KK...KK'],
+  herbShine: ['..W.W..', '.WgWgW.', '..WgW..', '.WYWYW.', 'WYYyYYW', 'WYRRRYW', '.WYYyW.', '.WYyYW.', 'WyW.WyW', 'WW...WW'],
   orbBig: ['..XXX..', '.XYYYX.', 'XYWWYyX', 'XYWYYyX', 'XYYYyyX', '.XyyyX.', '..XXX..'],
   heart: ['.KK.KK.', 'KRRKRRK', 'KROrRRK', 'KRRRRRK', '.KRRRK.', '..KRK..', '...K...'],
   heartEmpty: ['.KK.KK.', 'KDDKDDK', 'KDDDDDK', 'KDDDDDK', '.KDDDK.', '..KDK..', '...K...'],

@@ -92,6 +92,7 @@ const Sfx = (() => {
       [523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, f, 0.28, 0.13, i * 0.07));
       tone('sine', 1568, 1568, 0.5, 0.05, 0.28);
     },
+    heal() { if (!ok('heal', 0.1)) return; [523, 784, 1046].forEach((f, i) => tone('sine', f, f, 0.25, 0.1, i * 0.06)); },
     pick() { if (!ok('pick', 0.05)) return; tone('triangle', 660, 990, 0.12, 0.12); tone('sine', 1320, 1320, 0.2, 0.06, 0.06); },
     hurt() { if (!ok('hurt', 0.1)) return; tone('square', 220, 55, 0.25, 0.16); noise('lowpass', 900, 200, 0.2, 0.3); },
     ui() { if (!ok('ui', 0.04)) return; tone('square', 660, 660, 0.04, 0.05); },
