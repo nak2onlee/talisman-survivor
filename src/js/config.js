@@ -96,6 +96,9 @@ const CFG = {
   orb: {
     pickup: 24,                    // 기본 끌어당김 범위
     collect: 7,
+    pullSpeed: 140,                // 끌려올 때 처음 속도 (초당 픽셀)
+    pullAccel: 500,                // 끌려오는 동안 초당 빨라지는 정도
+    pullMax: 520,                  // 최대 속도
     maxOnField: 180,               // 넘으면 화면 밖 구슬을 큰 구슬로 합침
   },
 

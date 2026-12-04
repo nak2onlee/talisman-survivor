@@ -25,15 +25,20 @@ const Orbs = (() => {
     for (const o of list) {
       o.t += dt;
       const dx = p.x - o.x, dy = p.y - 6 - o.y, d = Math.hypot(dx, dy) || 1;
-      if (!o.pull && d < range && o.t > 0.25) o.pull = true;
+      if (!o.pull && d < range && o.t > 0.25) { o.pull = true; o.pt = 0; }
+      let got = false;
       if (o.pull) {
-        const sp = 140 + o.t * 160;                     // 빨려오며 점점 빨라짐
-        o.x += dx / d * sp * dt; o.y += dy / d * sp * dt;
+        // 빨려오며 점점 빨라짐. 속도는 "끌려오기 시작한 뒤" 시간 기준 + 최대 속도 제한
+        // (예전엔 바닥에 떨어진 뒤 시간 기준이라, 오래된 구슬이 너무 빨라 주인공을 지나쳐 맴돌았음)
+        o.pt += dt;
+        const step = Math.min(CFG.orb.pullMax, CFG.orb.pullSpeed + o.pt * CFG.orb.pullAccel) * dt;
+        if (step >= d - CFG.orb.collect) got = true;     // 이번 프레임에 닿으면 지나치지 않고 바로 줍기
+        else { o.x += dx / d * step; o.y += dy / d * step; }
       } else {
         o.x += o.vx * dt; o.y += o.vy * dt;
         o.vx *= Math.pow(0.85, dt * 60); o.vy = o.vy * Math.pow(0.85, dt * 60);
       }
-      if (d < CFG.orb.collect) {
+      if (got || Math.hypot(p.x - o.x, p.y - 6 - o.y) < CFG.orb.collect) {
         o.gone = true;
         combo++; comboT = 0.5;
         Sfx.orb(combo);

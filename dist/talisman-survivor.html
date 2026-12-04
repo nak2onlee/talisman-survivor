@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <!--
-그리기 서바이버 (1막) — 빌드 2026-12-04T03:06:26.521Z
+그리기 서바이버 (1막) — 빌드 2026-12-04T03:12:06.986Z
 
 이 파일에 들어 있는 갈무리(Galmuri) 폰트의 라이선스:
 Galmuri by quiple (Lee Minseo), SIL Open Font License 1.1
@@ -236,6 +236,9 @@ const CFG = {
   orb: {
     pickup: 24,                    // 기본 끌어당김 범위
     collect: 7,
+    pullSpeed: 140,                // 끌려올 때 처음 속도 (초당 픽셀)
+    pullAccel: 500,                // 끌려오는 동안 초당 빨라지는 정도
+    pullMax: 520,                  // 최대 속도
     maxOnField: 180,               // 넘으면 화면 밖 구슬을 큰 구슬로 합침
   },
 
@@ -1575,15 +1578,20 @@ const Orbs = (() => {
     for (const o of list) {
       o.t += dt;
       const dx = p.x - o.x, dy = p.y - 6 - o.y, d = Math.hypot(dx, dy) || 1;
-      if (!o.pull && d < range && o.t > 0.25) o.pull = true;
+      if (!o.pull && d < range && o.t > 0.25) { o.pull = true; o.pt = 0; }
+      let got = false;
       if (o.pull) {
-        const sp = 140 + o.t * 160;                     // 빨려오며 점점 빨라짐
-        o.x += dx / d * sp * dt; o.y += dy / d * sp * dt;
+        // 빨려오며 점점 빨라짐. 속도는 "끌려오기 시작한 뒤" 시간 기준 + 최대 속도 제한
+        // (예전엔 바닥에 떨어진 뒤 시간 기준이라, 오래된 구슬이 너무 빨라 주인공을 지나쳐 맴돌았음)
+        o.pt += dt;
+        const step = Math.min(CFG.orb.pullMax, CFG.orb.pullSpeed + o.pt * CFG.orb.pullAccel) * dt;
+        if (step >= d - CFG.orb.collect) got = true;     // 이번 프레임에 닿으면 지나치지 않고 바로 줍기
+        else { o.x += dx / d * step; o.y += dy / d * step; }
       } else {
         o.x += o.vx * dt; o.y += o.vy * dt;
         o.vx *= Math.pow(0.85, dt * 60); o.vy = o.vy * Math.pow(0.85, dt * 60);
       }
-      if (d < CFG.orb.collect) {
+      if (got || Math.hypot(p.x - o.x, p.y - 6 - o.y) < CFG.orb.collect) {
         o.gone = true;
         combo++; comboT = 0.5;
         Sfx.orb(combo);
