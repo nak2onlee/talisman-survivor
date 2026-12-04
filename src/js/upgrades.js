@@ -1,0 +1,79 @@
+"use strict";
+/* =========================================================================
+   upgrades.js — 레벨업 능력, 유틸리티
+   모든 능력은 눈에 보이는 변화가 있다 (먹선 굵기, 바닥에 남는 먹, 도는 부적 등).
+   needs: 이 능력이 나오려면 해금돼 있어야 하는 부적
+   ========================================================================= */
+const ABILITIES = [
+  {id: 'inkpot', name: '큰 먹통', icon: 'drop', needs: null,
+    desc: lv => `먹물 최대량 +${ABIL.inkpot.max[lv] - ABIL.inkpot.max[lv - 1]}. 먹물 방울이 커진다`},
+  {id: 'thick', name: '굵은 붓', icon: 'brush', needs: null,
+    desc: () => '선의 공격 판정이 넓어지고 먹선이 굵어진다'},
+  {id: 'linger', name: '잔먹', icon: 'wash', needs: null,
+    desc: lv => `그린 선이 ${ABIL.linger.dur[lv]}초간 바닥에 번져 남아 닿는 요괴를 태운다`},
+  {id: 'focus', name: '정신 집중', icon: 'eye', needs: null,
+    desc: lv => `그리는 동안 요괴가 ${Math.round(ABIL.focus.slow[lv] * 100)}% 속도로 느려진다`},
+  {id: 'magnet', name: '혼 끌어당김', icon: 'orb', needs: null,
+    desc: () => '혼 구슬을 더 멀리서 끌어당긴다'},
+  {id: 'sharp', name: '예리한 일필', icon: 'iconSlash', needs: 'slash',
+    desc: lv => `일필 피해 ×${ABIL.sharp.mul[lv]}. 선을 따라 하얀 충격파가 퍼진다`},
+  {id: 'sealup', name: '봉인진 강화', icon: 'iconSeal', needs: 'seal',
+    desc: lv => `봉인진 피해 ×${ABIL.sealup.mul[lv]}, 범위 +${Math.round((ABIL.sealup.scale[lv] - 1) * 100)}%. 바깥에 두 번째 고리`},
+  {id: 'guard', name: '수호 부적', icon: 'guard', needs: null,
+    desc: lv => `주위를 도는 부적 ${ABIL.guard.count[lv]}장이 닿는 요괴를 자동 공격한다`},
+  {id: 'engrave', name: '각인 봉인진', icon: 'engrave', needs: 'seal',
+    desc: lv => `봉인진이 ${ABIL.engrave.dur[lv]}초간 바닥에 붉게 새겨져 들어오는 요괴를 태운다`},
+  // 2·3막에서 해금되는 부적용 (1막에서는 나오지 않음)
+  {id: 'chain', name: '연쇄 뇌부', icon: 'iconZig', needs: 'thunder', desc: () => '번개가 주변 요괴로 튄다'},
+  {id: 'rope', name: '금줄 강화', icon: 'iconSquare', needs: 'rope', desc: () => '묶는 시간 증가, 묶인 요괴가 받는 피해 증가'},
+  {id: 'bomb', name: '폭부 강화', icon: 'iconTri', needs: 'bomb', desc: () => '폭발 범위와 피해 증가'},
+];
+const UTILITIES = [
+  {id: 'dmg', name: '피해량 증가', icon: 'up', desc: () => '모든 피해 +10%', cap: Infinity},
+  {id: 'speed', name: '이동 속도 증가', icon: 'feet', desc: () => '이동 속도 +5%', cap: 10},
+  {id: 'regen', name: '먹물 회복 속도', icon: 'drop', desc: () => '먹물 자동 회복 +10%', cap: 10},
+  {id: 'maxhp', name: '최대 체력 증가', icon: 'heart', desc: () => '최대 체력 +1, 즉시 1 회복', cap: Infinity},
+  {id: 'heal', name: '체력 회복', icon: 'heart', desc: () => '최대 체력의 절반을 즉시 회복', cap: Infinity},
+];
+const ABIL_MAX = 5;
+
+const Upgrades = {
+  // 선택지 3장: 올릴 수 있는 능력 중 무작위, 모자라면 유틸리티로 채움
+  roll(G, unlocked) {
+    const abil = shuffle(ABILITIES.filter(a => (!a.needs || unlocked.includes(a.needs)) && G.abil[a.id] < ABIL_MAX));
+    const out = abil.slice(0, 3).map(a => ({kind: 'abil', def: a}));
+    if (out.length < 3) {
+      const utils = shuffle(UTILITIES.filter(u => G.util[u.id] < u.cap && (u.id !== 'heal' || G.player.hp < G.player.maxHp)));
+      for (const u of utils) { if (out.length >= 3) break; out.push({kind: 'util', def: u}); }
+    }
+    return out;
+  },
+  apply(G, choice) {
+    const id = choice.def.id;
+    if (choice.kind === 'abil') {
+      G.abil[id]++;
+      G.picks.push(id);
+      if (id === 'inkpot') G.ink = Math.min(Game.inkMax(), G.ink + (ABIL.inkpot.max[G.abil[id]] - ABIL.inkpot.max[G.abil[id] - 1]));
+    } else {
+      G.util[id]++;
+      if (id === 'maxhp') { G.player.maxHp++; G.player.hp = Math.min(G.player.maxHp, G.player.hp + 1); }
+      if (id === 'heal') G.player.hp = Math.min(G.player.maxHp, G.player.hp + Math.ceil(G.player.maxHp / 2));
+    }
+  },
+};
+
+/* 능력 아이콘 (카드에 표시). ICON에 없는 것은 여기서 코드로 그림 */
+const ABIL_ICON_ROWS = {
+  drop: ['....K....', '...KIK...', '...KIK...', '..KIIIK..', '.KIWIIIK.', '.KIWIIIK.', '.KIIIIIK.', '..KIIIK..', '...KKK...'],
+  brush: ['.......KK', '......KBK', '.....KBK.', '....KBK..', '...KBK...', '..KKK....', '.KIIK....', 'KIIK.....', 'KK.......'],
+  wash: ['.........', '.........', '..D.D..D.', '.DDDDDDD.', 'DIIIIIIID', '.DDIIIDD.', '..D.DD.D.', '.........', '.........'],
+  eye: ['.........', '..KKKKK..', '.K.....K.', 'K..KKK..K', 'K..KIK..K', 'K..KKK..K', '.K.....K.', '..KKKKK..', '.........'],
+  engrave: ['..RRRRR..', '.R.....R.', 'R..RRR..R', 'R.R...R.R', 'R.R.O.R.R', 'R.R...R.R', 'R..RRR..R', '.R.....R.', '..RRRRR..'],
+  up: ['....K....', '...KRK...', '..KRRRK..', '.KRRRRRK.', 'KKKRRRKKK', '..KRRRK..', '..KRRRK..', '..KRRRK..', '..KKKKK..'],
+  feet: ['.........', '..KK.....', '.KWWK....', '.KWWK.KK.', '..KK.KWWK', '.....KWWK', '......KK.', '.........', '.........'],
+};
+function abilIcon(key) {
+  if (ICON[key]) return ICON[key];
+  if (ABIL_ICON_ROWS[key]) { ICON[key] = spriteFromRows(ABIL_ICON_ROWS[key]); return ICON[key]; }
+  return ICON.iconLock;
+}

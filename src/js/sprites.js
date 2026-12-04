@@ -1,0 +1,238 @@
+"use strict";
+/* =========================================================================
+   sprites.js — 스프라이트
+   ■ 교체 방법: sprites 폴더에 <이름>.png 를 넣으면 임시 스프라이트 대신 쓴다.
+     (hero.png, jabgwi.png, giant.png, boss.png — 규격은 config.js의 SPRITE_SPECS,
+      설명은 sprites/README.md). 빌드하면 PNG가 HTML 안에 들어간다.
+   ■ 파일이 없으면 아래 코드로 그린 임시 스프라이트를 쓴다.
+   ========================================================================= */
+
+// ---------- 임시 주인공 (24×32, 오른쪽을 봄): 흰 저고리, 붉은 치마, 뒤로 묶은 머리, 붓
+const HERO_BODY = [
+  '........KKKKKKK.........',
+  '......KKHHHHHHHKK.......',
+  '.....KHHHHHHHHHHHK......',
+  '....KHHhhHHHHHHHHHK.....',
+  '...KRHHhHHHHHHHHHHHK....',
+  '...KRRHHHHHHHHSSSSHK....',
+  '...KRHHHHHHHSSSSSSSSK...',
+  '..KHHKHHHHHSSSSSESSSK...',
+  '..KHHKHHHHSSSSSSESSSK...',
+  '..KHHKKHHHSSSSSSSSSsK...',
+  '..KHHK.KHHSSSSSSsSSK....',
+  '..KHHK..KHHSSSSSSSK.....',
+  '...KHK...KKSSSSSKK......',
+  '...KHK....KWSSSWK.......',
+  '....K....KWWWRWWWK......',
+  '.........KWWWRRWWWK.....',
+  '........KWWWWRRWWWWKB...',
+  '........KWWWWWRWWWSSBI..',
+  '........KwWWWWWWWWKKB...',
+  '........KwwWWWWWWWK.B...',
+  '........KrRRRRRRRRK.....',
+  '.......KRRRRRRRRRRRK....',
+  '.......KRRrRRRrRRRRK....',
+  '......KRRRrRRRrRRRRRK...',
+  '......KRRRrRRRRrRRRRK...',
+  '.....KRRRRrRRRRrRRRRRK..',
+  '.....KRRRRrRRRRrRRRRRK..',
+  '.....KRRRRRRRRRRRRRRRK..',
+  '....KrRRRRRRRRRRRRRRRrK.',
+  '....KKKKKKKKKKKKKKKKKKK.',
+];
+const HERO_FEET = {
+  stand: ['.........KK....KK.......', '.........KK....KK.......'],
+  wideA: ['.......KK........KK.....', '.......KK........KK.....'],
+  close: ['..........KK..KK........', '..........KK..KK........'],
+  wideB: ['........KK......KK......', '.......KK.......KK......'],
+};
+function heroFrame(feet, bob) {
+  const c = makeCanvas(24, 32), g = c.getContext('2d');
+  g.drawImage(spriteFromRows(HERO_BODY), 0, bob);
+  g.drawImage(spriteFromRows(HERO_FEET[feet]), 0, 30);
+  return c;
+}
+
+// ---------- 잡귀 (12×12): 흐릿한 떠도는 혼
+const JABGWI = [
+  ['....KKKK....', '..KKgLLgKK..', '.KgLLLLLLgK.', '.KgLLLLLLgK.', 'KgLOOLLOOLgK', 'KgLOKLLOKLgK',
+   'KgLLLDDLLLgK', '.KgLLLLLLgK.', '.KggLLLLggK.', '..KgggggggK.', '..KgK.KgKgK.', '...K...K.K..'],
+  ['....KKKK....', '..KKgLLgKK..', '.KgLLLLLLgK.', '.KgLLLLLLgK.', 'KgLOOLLOOLgK', 'KgLOKLLOKLgK',
+   'KgLLLDDLLLgK', '.KgLLLLLLgK.', '.KggLLLLggK.', '.KgggggggK..', '.KgKgK.KgK..', '..K.K...K...'],
+];
+
+/* ---------- 코드로 그리는 큰 스프라이트용 화가
+   격자에 팔레트 글자를 칠한 뒤, 바깥 둘레에 자동으로 먹 외곽선(K)을 두른다. */
+function painter(w, h) {
+  const grid = Array.from({length: h}, () => new Array(w).fill('.'));
+  const set = (x, y, k) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < w && y < h) grid[y][x] = k; };
+  return {
+    set,
+    ellipse(cx, cy, rx, ry, k) {
+      for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+        const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry;
+        if (dx * dx + dy * dy <= 1) set(x, y, k);
+      }
+    },
+    rect(x, y, rw, rh, k) { for (let j = 0; j < rh; j++) for (let i = 0; i < rw; i++) set(x + i, y + j, k); },
+    // 아래쪽 절반에 그림자 색 (입체감)
+    shade(from, to, yMin) { for (let y = yMin; y < h; y++) for (let x = 0; x < w; x++) if (grid[y][x] === from) grid[y][x] = to; },
+    outline() {
+      const out = grid.map(r => r.slice());
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (grid[y][x] !== '.') continue;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const v = grid[y + dy] && grid[y + dy][x + dx];
+          if (v && v !== '.' && v !== 'K') { out[y][x] = 'K'; break; }
+        }
+      }
+      for (let y = 0; y < h; y++) grid[y] = out[y];
+    },
+    canvas() { return spriteFromRows(grid.map(r => r.join(''))); },
+  };
+}
+
+// ---------- 거대 요괴 (32×32): 뿔 달린 덩치 큰 도깨비
+function giantFrame(f) {
+  const p = painter(32, 32), bob = f ? 1 : 0;
+  p.ellipse(16, 19 + bob, 12, 11, 'G');                 // 몸통
+  p.ellipse(16, 11 + bob, 9, 7, 'G');                   // 머리
+  p.shade('G', 'D', 22 + bob);
+  p.ellipse(16, 21 + bob, 6, 5, 'g');                   // 배
+  p.rect(9, 1 + bob, 2, 4, 'Y'); p.rect(21, 1 + bob, 2, 4, 'Y');   // 뿔
+  p.set(9, 0 + bob, 'Y'); p.set(22, 0 + bob, 'Y');
+  p.rect(11, 9 + bob, 3, 2, 'O'); p.rect(18, 9 + bob, 3, 2, 'O');   // 눈
+  p.set(12, 10 + bob, 'K'); p.set(19, 10 + bob, 'K');
+  p.rect(12, 14 + bob, 8, 2, 'K');                      // 입
+  p.set(13, 14 + bob, 'W'); p.set(18, 14 + bob, 'W');
+  const arm = f ? 1 : -1;                                // 팔 흔들기
+  p.ellipse(4, 20 + arm + bob, 3, 5, 'G'); p.ellipse(28, 20 - arm + bob, 3, 5, 'G');
+  p.rect(10, 29, 4, 3, 'D'); p.rect(18, 29, 4, 3, 'D');  // 다리
+  p.outline();
+  return p.canvas();
+}
+
+// ---------- 돌탈 수문장 (48×48): 탈을 쓴 돌 장승
+function bossFrame(mode, f) {
+  const p = painter(48, 48), bob = mode === 'move' && f ? 1 : 0;
+  const arms = mode === 'summon' ? -10 : mode === 'charge' ? 4 : 0;
+  p.rect(12, 18 + bob, 24, 26, 'C');                     // 돌 몸통
+  p.ellipse(24, 44, 14, 4, 'A');                          // 받침돌
+  p.shade('C', 'A', 34 + bob);
+  for (let y = 22; y < 42; y += 5) p.rect(13, y + bob, 22, 1, 'a');   // 돌 결
+  p.ellipse(24, 14 + bob, 13, 12, 'c');                   // 탈 (얼굴)
+  p.rect(13, 1 + bob, 22, 5, 'M'); p.rect(10, 5 + bob, 28, 2, 'M');  // 갓
+  const eye = mode === 'move' ? 'K' : 'O';
+  p.ellipse(18, 13 + bob, 3, 3, 'Z'); p.ellipse(30, 13 + bob, 3, 3, 'Z');   // 퀭한 눈
+  p.rect(17, 12 + bob, 2, 2, eye); p.rect(29, 12 + bob, 2, 2, eye);
+  p.rect(16, 9 + bob, 5, 1, 'a'); p.rect(27, 9 + bob, 5, 1, 'a');   // 눈썹 주름
+  p.rect(22, 15 + bob, 4, 4, 'a');                         // 코
+  p.rect(16, 21 + bob, 16, 3, 'Z');                        // 웃는 입
+  for (let x = 17; x < 32; x += 3) p.set(x, 21 + bob, 'c');
+  p.rect(12, 9 + bob, 3, 2, 'R'); p.rect(33, 9 + bob, 3, 2, 'R');    // 볼연지
+  p.ellipse(6, 30 + arms + bob, 5, 9, 'C'); p.ellipse(42, 30 + arms + bob, 5, 9, 'C');   // 팔
+  p.ellipse(6, 38 + arms + bob, 4, 3, 'A'); p.ellipse(42, 38 + arms + bob, 4, 3, 'A');
+  p.outline();
+  return p.canvas();
+}
+
+// ---------- 작은 그림들
+const ICON_ROWS = {
+  orb: ['.TT.', 'TWWT', 'TWTT', '.TT.'],
+  orbBig: ['..XXX..', '.XYYYX.', 'XYWWYyX', 'XYWYYyX', 'XYYYyyX', '.XyyyX.', '..XXX..'],
+  heart: ['.KK.KK.', 'KRRKRRK', 'KROrRRK', 'KRRRRRK', '.KRRRK.', '..KRK..', '...K...'],
+  heartEmpty: ['.KK.KK.', 'KDDKDDK', 'KDDDDDK', 'KDDDDDK', '.KDDDK.', '..KDK..', '...K...'],
+  guard: ['KKKKK', 'KYYYK', 'KYRYK', 'KRRRK', 'KYRYK', 'KYYYK', 'KYRYK', 'KKKKK'],
+  bind: ['KKKK', 'KYRK', 'KRYK', 'KYRK', 'KKKK'],
+  iconSlash: ['...........', '.........KK', '........KIK', '.......KIK.', '......KIK..', '.....KIK...',
+    '....KIK....', '...KIK.....', '..KIK......', '.KIK.......', 'KK.........'],
+  iconSeal: ['...KKKKK...', '..KRRRRRK..', '.KRR...RRK.', 'KRR.....RRK', 'KR...R...RK', 'KR..RRR..RK',
+    'KR...R...RK', 'KRR.....RRK', '.KRR...RRK.', '..KRRRRRK..', '...KKKKK...'],
+  iconZig: ['...........', 'K...K...K..', 'KX.KXK.KXK.', '.KXK.KXK.XK', '..K...K...K', '...........',
+    '...........', '...........', '...........', '...........', '...........'],
+  iconSquare: ['...........', '.KKKKKKKKK.', '.KYYYYYYYK.', '.KY.....YK.', '.KY.....YK.', '.KY.....YK.',
+    '.KY.....YK.', '.KY.....YK.', '.KYYYYYYYK.', '.KKKKKKKKK.', '...........'],
+  iconTri: ['.....K.....', '....KOK....', '....KOK....', '...KO.OK...', '...KO.OK...', '..KO...OK..',
+    '..KO...OK..', '.KO.....OK.', '.KOOOOOOOK.', 'KKKKKKKKKKK', '...........'],
+  iconLock: ['...........', '...KKKKK...', '..KD...DK..', '..KD...DK..', '.KKKKKKKKK.', '.KDDDDDDDK.',
+    '.KDDDKDDDK.', '.KDDDKDDDK.', '.KDDDDDDDK.', '.KKKKKKKKK.', '...........'],
+};
+
+/* 먹물 방울 게이지 모양 (높이 h): 위가 뾰족하고 아래가 둥근 물방울
+   반환: 각 줄의 [시작 x, 끝 x] 목록과 너비 */
+function dropShape(h) {
+  const w = Math.round(h * 0.72) | 1, cx = (w - 1) / 2, rows = [];
+  const r = w / 2, bodyTop = h - w;                      // 아래쪽은 원, 위쪽은 뾰족한 삼각
+  for (let y = 0; y < h; y++) {
+    let half;
+    if (y < bodyTop + r) half = Math.max(0.5, r * (y + 1) / (bodyTop + r));
+    else { const dy = (y + 0.5 - (bodyTop + r)) / r; half = r * Math.sqrt(Math.max(0, 1 - dy * dy)); }
+    rows.push([Math.round(cx - half + 0.5), Math.round(cx + half - 0.5)]);
+  }
+  return {w, h, rows};
+}
+
+// ---------- 스프라이트 저장소
+const SPR = {};        // 이름 → {sheet, spec, flash, bind, frames}
+const ICON = {};
+
+function registerSheet(name, sheet, spec) {
+  SPR[name] = {
+    sheet, spec,
+    flash: tinted(sheet, '#ffffff'),           // 맞았을 때 하얗게 번쩍임
+    bind: tinted(sheet, PAL.red, 0.45),        // 봉인진에 묶였을 때
+    frames: Math.max(1, Math.floor(sheet.width / spec.w)),
+  };
+}
+function buildTempSprites() {
+  registerSheet('hero', sheetFromFrames([
+    heroFrame('stand', 0), heroFrame('stand', 1),
+    heroFrame('wideA', 0), heroFrame('close', -1), heroFrame('wideB', 0), heroFrame('close', -1),
+  ]), SPRITE_SPECS.hero);
+  registerSheet('jabgwi', sheetFromFrames(JABGWI.map(spriteFromRows)), SPRITE_SPECS.jabgwi);
+  registerSheet('giant', sheetFromFrames([giantFrame(0), giantFrame(1)]), SPRITE_SPECS.giant);
+  registerSheet('boss', sheetFromFrames([bossFrame('move', 0), bossFrame('move', 1), bossFrame('charge', 0), bossFrame('summon', 0)]), SPRITE_SPECS.boss);
+  for (const k in ICON_ROWS) ICON[k] = spriteFromRows(ICON_ROWS[k]);
+}
+
+/* sprites 폴더의 PNG로 교체.
+   - 빌드한 HTML: window.__SPRITE_DATA 에 data URL로 들어 있음
+   - 개발 중(src/index.html): ../sprites/<이름>.png 를 직접 불러봄 (없으면 조용히 넘어감) */
+function loadSpriteOverrides() {
+  const embedded = window.__SPRITE_DATA || {};
+  const jobs = Object.keys(SPRITE_SPECS).map(name => new Promise(resolve => {
+    const src = embedded[name] || (window.__BUILT ? null : `../sprites/${name}.png`);
+    if (!src) return resolve();
+    const img = new Image();
+    img.onload = () => {
+      const spec = SPRITE_SPECS[name];
+      if (img.height !== spec.h || img.width % spec.w !== 0) {
+        console.warn(`[sprites] ${name}.png 크기가 규격과 다름: ${img.width}×${img.height} (프레임 ${spec.w}×${spec.h}, 가로로 이어 붙임). 임시 스프라이트를 씁니다.`);
+        return resolve();
+      }
+      const c = makeCanvas(img.width, img.height); c.getContext('2d').drawImage(img, 0, 0);
+      registerSheet(name, c, spec);
+      console.info(`[sprites] ${name}.png 적용 (${img.width / spec.w}프레임)`);
+      resolve();
+    };
+    img.onerror = () => resolve();
+    img.src = src;
+  }));
+  return Promise.all(jobs);
+}
+
+/* 애니메이션 프레임 그리기. anim: 'idle', 'walk' 등, t: 경과 시간(초)
+   variant: null | 'flash' | 'bind', flip: 왼쪽을 볼 때 true. (x, y)는 발밑 중앙 */
+function drawSprite(g, name, anim, t, x, y, flip, variant) {
+  const s = SPR[name], spec = s.spec;
+  const list = spec.anims[anim] || spec.anims[Object.keys(spec.anims)[0]];
+  const fps = (spec.fps && spec.fps[anim]) || 4;
+  const fi = list[Math.floor(t * fps) % list.length] % s.frames;
+  const img = variant === 'flash' ? s.flash : variant === 'bind' ? s.bind : s.sheet;
+  const dx = Math.round(x - spec.w / 2), dy = Math.round(y - spec.h);
+  if (flip) {
+    g.save(); g.translate(dx + spec.w, dy); g.scale(-1, 1);
+    g.drawImage(img, fi * spec.w, 0, spec.w, spec.h, 0, 0, spec.w, spec.h);
+    g.restore();
+  } else g.drawImage(img, fi * spec.w, 0, spec.w, spec.h, dx, dy, spec.w, spec.h);
+}

@@ -1,0 +1,178 @@
+"use strict";
+/* =========================================================================
+   boss.js — 1막 보스 "돌탈 수문장"
+   패턴 ① 돌진: 바닥에 붉은 경고선을 그린 뒤 그 방향으로 돌진 → 끝나면 잠깐 빈틈
+   패턴 ② 잡귀 소환: 팔을 들어 주위에 잡귀를 둥글게 부름 (봉인진으로 한꺼번에)
+   공략: 봉인진으로 묶으면 돌진이 끊기고 오래 빈틈 → 일필로 벤다 (빈틈엔 피해 1.5배)
+   ========================================================================= */
+const Boss = (() => {
+  let b = null;
+
+  function spawn(px, py) {
+    const C = CFG.boss, {w, h} = CFG.world;
+    // 플레이어 위쪽 화면 밖에서 걸어 들어옴 (맵 위쪽 끝이면 아래쪽에서)
+    const x = clamp(px, 60, w - 60);
+    let y = py - H / 2 - 30, dir = 1;
+    if (y < 40) { y = py + H / 2 + 30; dir = -1; }
+    b = {x, y: clamp(y, 30, h - 30), enterDir: dir, r: C.r, hp: C.hp, maxHp: C.hp, state: 'enter', t: 2.2, dirX: 0, dirY: 1, left: 0,
+      flash: 0, bind: 0, next: 2, anim: 0, pattern: 0, hurtSfx: 0};
+    Sfx.bossWarn();
+  }
+  const alive = () => !!b && b.hp > 0;
+
+  function choosePattern() {
+    const P = Game.player, d = Math.hypot(P.x - b.x, P.y - b.y);
+    b.pattern++;
+    // 돌진 2번에 소환 1번 꼴. 너무 가까우면 소환
+    if (d > 70 && b.pattern % 3 !== 0) {
+      b.state = 'tele'; b.t = CFG.boss.telegraph;
+      const dx = P.x - b.x, dy = P.y - b.y, L = Math.hypot(dx, dy) || 1;
+      b.dirX = dx / L; b.dirY = dy / L; b.left = CFG.boss.chargeDist;
+      Sfx.telegraph();
+    } else {
+      b.state = 'summon'; b.t = 0.7;
+    }
+  }
+
+  function update(dt, onTouch) {
+    if (!b) return;
+    const C = CFG.boss, P = Game.player;
+    b.anim += dt;
+    if (b.flash > 0) b.flash -= dt;
+    if (b.hurtSfx > 0) b.hurtSfx -= dt;
+    if (b.bind > 0) { b.bind -= dt; touch(onTouch); return; }       // 봉인진에 묶임
+    const half = b.hp < b.maxHp / 2;
+    switch (b.state) {
+      case 'enter': {                       // 천천히 걸어 들어옴
+        b.y += 45 * b.enterDir * dt; b.t -= dt;
+        if (b.t <= 0) { b.state = 'walk'; b.next = 1.5; }
+        break;
+      }
+      case 'walk': {
+        const dx = P.x - b.x, dy = P.y - b.y, d = Math.hypot(dx, dy) || 1;
+        const sp = C.speed * (half ? 1.3 : 1);
+        b.x += dx / d * sp * dt; b.y += dy / d * sp * dt;
+        b.next -= dt;
+        if (b.next <= 0) choosePattern();
+        break;
+      }
+      case 'tele': {                        // 돌진 예고: 경고선이 깜빡임
+        b.t -= dt * (half ? 1.25 : 1);
+        if (b.t <= 0) { b.state = 'charge'; Sfx.charge(); }
+        break;
+      }
+      case 'charge': {
+        const step = C.chargeSpeed * dt;
+        b.x += b.dirX * step; b.y += b.dirY * step; b.left -= step;
+        if (Math.random() < 0.6) FX.particle(b.x + rand(-10, 10), b.y + b.r, -b.dirX * 30, -10, 0.4, PAL.C, 2);
+        const {w, h} = CFG.world;
+        const hitWall = b.x < 30 || b.y < 30 || b.x > w - 30 || b.y > h - 30;
+        if (b.left <= 0 || hitWall) {
+          b.state = 'stun'; b.t = C.stun; FX.shake(5); Sfx.thud();
+          FX.burst(b.x, b.y + b.r, 14, [PAL.C, PAL.A, PAL.ink2], 70, 0.5, 2, 80);
+        }
+        break;
+      }
+      case 'stun': {
+        b.t -= dt;
+        if (b.t <= 0) { b.state = 'walk'; b.next = C.patternGap[half ? 1 : 0]; }
+        break;
+      }
+      case 'summon': {
+        b.t -= dt;
+        if (b.t <= 0) {
+          const n = randi(C.summonCount[0], C.summonCount[1]) + (half ? 2 : 0);
+          for (let k = 0; k < n; k++) {
+            const a = k / n * TAU, x = b.x + Math.cos(a) * 42, y = b.y + Math.sin(a) * 42;
+            Game.spawnEnemy(ETYPE.JABGWI, x, y);
+            FX.burst(x, y, 5, [PAL.ink, PAL.ink3], 40, 0.4);
+          }
+          Sfx.summon();
+          b.state = 'walk'; b.next = C.patternGap[half ? 1 : 0];
+        }
+        break;
+      }
+    }
+    const {w, h} = CFG.world;
+    b.x = clamp(b.x, 24, w - 24); b.y = clamp(b.y, 24, h - 24);
+    touch(onTouch);
+  }
+  function touch(onTouch) {
+    const P = Game.player, d = Math.hypot(P.x - b.x, P.y - 4 - b.y);
+    if (d < b.r + CFG.player.radius && b.bind <= 0) onTouch(b);
+  }
+
+  // 피해. quiet = 지속 피해 (숫자를 작게, 소리 생략)
+  function hurt(dmg, quiet) {
+    if (!alive()) return;
+    const stunned = b.state === 'stun' || b.bind > 0;
+    dmg *= (stunned ? CFG.boss.stunDmgMul : 1) * (1 + 0.1 * Game.util.dmg);
+    b.hp -= dmg; b.flash = 0.1;
+    FX.damage(b.x + rand(-8, 8), b.y - b.r - 6, dmg, stunned ? PAL.gold : PAL.white);
+    if (!quiet && b.hurtSfx <= 0) { Sfx.hit(); b.hurtSfx = 0.08; }
+    if (b.hp <= 0) die();
+  }
+  // 봉인진에 갇힘: 짧게 묶이고, 돌진 중이면 돌진이 끊겨 오래 빈틈
+  function sealHit(dmg) {
+    const interrupt = b.state === 'tele' || b.state === 'charge';
+    hurt(dmg);
+    if (!alive()) return;
+    if (interrupt) {
+      b.state = 'stun'; b.t = CFG.boss.stunInterrupted;
+      FX.text(b.x, b.y - b.r - 18, '돌진 차단!', PAL.red3, 'bold', 1.2, -16);
+      FX.shake(4);
+    }
+    b.bind = Math.max(b.bind, CFG.talisman.sealBossBind);
+  }
+  function die() {
+    const x = b.x, y = b.y;
+    Sfx.bossDie();
+    FX.shake(10); FX.flash(0.5, PAL.white);
+    FX.inkScatter(x, y, 90, true);
+    FX.burst(x, y, 50, [PAL.C, PAL.A, PAL.red, PAL.ink], 140, 0.9, 2, 60);
+    for (let k = 0; k < 8; k++) Orbs.drop(x + rand(-16, 16), y + rand(-16, 16), Math.round(CFG.boss.xp / 8));
+    Game.kills++; Game.score += 1000;
+    b = null;
+    Game.onBossDefeated(x, y);
+  }
+
+  function draw(g, cx, cy, t) {
+    if (!b) return;
+    const sx = b.x - cx, sy = b.y - cy;
+    // 돌진 예고선: 바닥에 붉은 점선이 깜빡임
+    if (b.state === 'tele' && ((t * 12) | 0) % 2 === 0) {
+      g.fillStyle = PAL.red;
+      for (let s = 0; s < CFG.boss.chargeDist; s += 4) {
+        const x = sx + b.dirX * s, y = sy + b.r * 0.6 + b.dirY * s;
+        g.fillRect(Math.round(x - b.dirY * 8), Math.round(y + b.dirX * 8), 2, 2);
+        g.fillRect(Math.round(x + b.dirY * 8), Math.round(y - b.dirX * 8), 2, 2);
+      }
+      drawText(g, '!', sx, sy - 48, 'big', PAL.red3, 'center', PAL.ink);
+    }
+    // 그림자
+    g.fillStyle = 'rgba(28,26,36,0.4)';
+    g.fillRect(Math.round(sx - 18), Math.round(sy + 22), 36, 4);
+    const anim = b.state === 'tele' || b.state === 'charge' ? 'charge' : b.state === 'summon' ? 'summon' : 'move';
+    const shakeX = b.state === 'tele' ? (((t * 40) | 0) % 2 ? 1 : -1) : 0;
+    const variant = b.flash > 0 ? 'flash' : b.bind > 0 ? 'bind' : null;
+    drawSprite(g, 'boss', anim, b.anim, sx + shakeX, sy + 26, Game.player.x < b.x, variant);
+    if (b.bind > 0) g.drawImage(ICON.bind, Math.round(sx - 2), Math.round(sy - 30));
+    if (b.state === 'stun') {                // 빈틈: 머리 위에 별
+      for (let k = 0; k < 3; k++) {
+        const a = t * 5 + k * TAU / 3;
+        g.fillStyle = PAL.gold; g.fillRect(Math.round(sx + Math.cos(a) * 12), Math.round(sy - 30 + Math.sin(a) * 3), 2, 2);
+      }
+    }
+  }
+  // 화면 위쪽 체력 막대
+  function drawHud(g) {
+    if (!b) return;
+    const bw = 220, x = (W - bw) / 2, y = 36;
+    drawText(g, '돌탈 수문장', W / 2, y - 14, 'small', PAL.red3, 'center', PAL.ink);
+    pxRect(g, x - 1, y - 1, bw + 2, 6, PAL.ink);
+    pxRect(g, x, y, bw, 4, PAL.ink2);
+    pxRect(g, x, y, Math.max(0, bw * b.hp / b.maxHp), 4, PAL.red);
+    pxRect(g, x, y, Math.max(0, bw * b.hp / b.maxHp), 1, PAL.red3);
+  }
+  return {spawn, update, hurt, sealHit, draw, drawHud, alive, clear() { b = null; }, get b() { return b; }};
+})();

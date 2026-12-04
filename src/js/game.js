@@ -1,0 +1,433 @@
+"use strict";
+/* =========================================================================
+   game.js — 게임 상태와 흐름
+   화면 상태: title → intro(부적 해금 안내) → play ⇄ levelup / pause → dead / clear
+   ========================================================================= */
+const ACTS = {
+  1: {name: '1막', place: '마을 어귀', unlocked: ['slash', 'seal'], newTalismans: ['slash', 'seal']},
+};
+
+const Game = {
+  state: 'title',
+  act: 1,
+  // ---- 진행 (막이 바뀌어도 이어짐)
+  level: 1, xp: 0, kills: 0, score: 0,
+  abil: {}, util: {}, picks: [],
+  player: {x: 0, y: 0, hp: 5, maxHp: 5, inv: 0, face: 1, moving: false, animT: 0},
+  // ---- 막 안에서만
+  t: 0, time: 0, realTime: 0,
+  ink: 100,
+  unlocked: [],
+  stroke: null,
+  cam: {x: 0, y: 0},
+  pendingLevels: 0, choices: [], choiceT: 0,
+  bossSpawned: false, bossDefeated: false, restT: 0,
+  spawnAcc: 0, nextGiant: 0, ringsDone: 0,
+  stats: {casts: {}},
+  banner: null,
+  snapshot: null,
+  menu: {page: 'main', from: 'play'},
+  settings: {sfx: 7, bgm: 5, lenient: false},
+  debug: false, god: false, lastRec: null, debugLog: [],
+  strokeLayer: null,
+  previewT: 0, preview: null,
+
+  init() {
+    this.settings = Object.assign(this.settings, Store.get('settings', {}));
+    Sfx.setVolume(this.settings.sfx / 10);
+    this.debug = /[?&]debug/.test(location.search);
+    this.debugLog = Store.get('debugStrokes', []);
+    this.strokeLayer = makeCanvas(W, H);
+    Background.build();
+    this.newRun();
+    this.state = 'title';
+  },
+  saveSettings() { Store.set('settings', this.settings); Sfx.setVolume(this.settings.sfx / 10); },
+
+  inkMax() { return CFG.ink.max + ABIL.inkpot.max[this.abil.inkpot]; },
+  recOpts() { return Object.assign({}, CFG.rec, this.settings.lenient ? CFG.rec.lenient : {}); },
+
+  // ---------- 진행 초기화·저장 (막 단위 이어하기)
+  newRun() {
+    this.level = 1; this.xp = 0; this.kills = 0; this.score = 0; this.picks = [];
+    this.abil = {}; for (const a of ABILITIES) this.abil[a.id] = 0;
+    this.util = {}; for (const u of UTILITIES) this.util[u.id] = 0;
+    Object.assign(this.player, {hp: CFG.player.hp, maxHp: CFG.player.hp});
+    this.act = 1;
+    this.takeSnapshot();
+  },
+  takeSnapshot() {
+    this.snapshot = JSON.parse(JSON.stringify({level: this.level, xp: this.xp, kills: this.kills, score: this.score,
+      abil: this.abil, util: this.util, picks: this.picks, hp: this.player.hp, maxHp: this.player.maxHp, act: this.act}));
+  },
+  restoreSnapshot() {
+    const s = JSON.parse(JSON.stringify(this.snapshot));
+    Object.assign(this, {level: s.level, xp: s.xp, kills: s.kills, score: s.score, abil: s.abil, util: s.util, picks: s.picks, act: s.act});
+    this.player.hp = s.hp; this.player.maxHp = s.maxHp;
+  },
+  // 막 시작: 화면의 요괴와 바닥 효과는 초기화, 먹물 가득
+  resetAct() {
+    EN.clear(); Orbs.clear(); Talismans.clear(); Boss.clear(); FX.clear();
+    this.unlocked = ACTS[this.act].unlocked.slice();
+    this.t = 0; this.time = 0;
+    this.ink = this.inkMax();
+    this.stroke = null; Sfx.brushStop();
+    Object.assign(this.player, {x: CFG.world.w / 2, y: CFG.world.h * 0.72, inv: 0, face: 1, moving: false, animT: 0});
+    this.cam.x = clamp(this.player.x - W / 2, 0, CFG.world.w - W);
+    this.cam.y = clamp(this.player.y - H / 2, 0, CFG.world.h - H);
+    this.pendingLevels = 0; this.choices = [];
+    this.bossSpawned = false; this.bossDefeated = false; this.restT = 0;
+    this.spawnAcc = 0; this.nextGiant = CFG.act1.giantFirst; this.ringsDone = 0;
+    this.stats = {casts: {}, startKills: this.kills};
+    this.banner = null; this.lastRec = null;
+  },
+  startNewGame() { this.newRun(); this.resetAct(); this.state = 'intro'; this.introT = 0; },
+  restartAct() { this.restoreSnapshot(); this.resetAct(); this.beginPlay(); },
+  beginPlay() {
+    this.state = 'play';
+    this.banner = {text: `${ACTS[this.act].name} · ${ACTS[this.act].place}`, sub: '요괴가 몰려온다. 붓을 들어라', t: 0, life: 3, color: PAL.cream};
+  },
+
+  // ---------- 요괴 등장
+  spawnEnemy(type, x, y) { return EN.spawn(type, clamp(x, 10, CFG.world.w - 10), clamp(y, 10, CFG.world.h - 10), this.t); },
+  offscreenPos(margin = 24) {
+    const {w, h} = CFG.world, c = this.cam;
+    for (let k = 0; k < 10; k++) {
+      const side = (Math.random() * 4) | 0;
+      let x, y;
+      if (side === 0) { x = c.x + Math.random() * W; y = c.y - margin; }
+      else if (side === 1) { x = c.x + Math.random() * W; y = c.y + H + margin; }
+      else if (side === 2) { x = c.x - margin; y = c.y + Math.random() * H; }
+      else { x = c.x + W + margin; y = c.y + Math.random() * H; }
+      if (x < 10 || y < 10 || x > w - 10 || y > h - 10) continue;     // 맵 밖이면 다른 쪽
+      return {x, y};
+    }
+    return {x: clamp(c.x - margin, 10, w - 10), y: clamp(c.y - margin, 10, h - 10)};
+  },
+  updateSpawns(dt) {
+    if (this.bossDefeated) return;
+    const A = CFG.act1, t = this.t;
+    this.spawnAcc += A.jabgwiRate(t) * (this.bossSpawned ? A.bossSpawnMul : 1) * dt;
+    while (this.spawnAcc >= 1) { this.spawnAcc -= 1; const p = this.offscreenPos(); this.spawnEnemy(ETYPE.JABGWI, p.x, p.y); }
+    if (!this.bossSpawned && t >= this.nextGiant) {
+      const p = this.offscreenPos(30); this.spawnEnemy(ETYPE.GIANT, p.x, p.y);
+      this.nextGiant = t + A.giantEvery(t);
+    }
+    // 잡귀 무리가 둥글게 둘러쌈 → 봉인진으로 한꺼번에 잡을 기회
+    if (this.ringsDone < A.rings.length && t >= A.rings[this.ringsDone]) {
+      this.ringsDone++;
+      const n = A.ringCount(t), R = 175, P = this.player;
+      for (let k = 0; k < n; k++) {
+        const a = k / n * TAU;
+        this.spawnEnemy(ETYPE.JABGWI, P.x + Math.cos(a) * R * 1.2, P.y + Math.sin(a) * R * 0.8);
+      }
+      this.banner = {text: '잡귀 무리가 둘러싼다!', sub: '크게 원을 그려 한꺼번에 봉인하라', t: 0, life: 2.2, color: PAL.red3, small: true};
+    }
+    if (!this.bossSpawned && t >= A.bossAt) {
+      this.bossSpawned = true;
+      Boss.spawn(this.player.x, this.player.y);
+      this.banner = {text: '돌탈 수문장', sub: '봉인진으로 돌진을 끊고, 빈틈에 일필로 베어라', t: 0, life: 3.2, color: PAL.red3};
+    }
+  },
+  onBossDefeated() {
+    this.bossDefeated = true; this.restT = CFG.act1.restAfterBoss;
+    // 남은 요괴는 먹으로 흩어짐
+    for (let i = 0; i < EN.n; i++) if (!EN.dead[i]) Talismans.hurtEnemy(i, 9999, PAL.cream);
+    this.banner = {text: '수문장을 쓰러뜨렸다', sub: '마을 어귀가 잠시 고요해진다', t: 0, life: 3.5, color: PAL.cream};
+  },
+
+  // ---------- 피격
+  hurtPlayer() {
+    const P = this.player;
+    if (P.inv > 0 || this.god || this.state !== 'play') return;
+    P.hp--; P.inv = CFG.player.invuln;
+    Sfx.hurt(); FX.shake(6); FX.flash(0.25, PAL.red);
+    FX.burst(P.x, P.y - 12, 12, [PAL.red, PAL.red3, PAL.white], 70, 0.5);
+    for (let i = 0; i < EN.n; i++) {                 // 주변 요괴를 밀어내 숨 돌릴 틈
+      const d = Math.hypot(EN.x[i] - P.x, EN.y[i] - P.y);
+      if (d < 50) Talismans.knock(i, P.x, P.y, 220);
+    }
+    if (P.hp <= 0) this.onDeath();
+  },
+  onDeath() {
+    this.cancelStroke();
+    this.state = 'dead'; this.deadT = 0;
+    FX.inkScatter(this.player.x, this.player.y - 12, 40, true);
+  },
+
+  // ---------- 경험치·레벨업
+  gainXp(v) {
+    this.xp += v; this.score += v;
+    while (this.xp >= CFG.xpNeed(this.level)) { this.xp -= CFG.xpNeed(this.level); this.level++; this.pendingLevels++; }
+  },
+  openLevelUp() {
+    this.choices = Upgrades.roll(this, this.unlocked);
+    this.state = 'levelup'; this.choiceT = 0;
+    Sfx.levelUp();
+    FX.burst(this.player.x, this.player.y - 14, 24, [PAL.soul, PAL.white, PAL.gold], 90, 0.7);
+  },
+  choose(i) {
+    const c = this.choices[i];
+    if (!c || this.choiceT < 0.3) return;            // 실수로 바로 클릭되는 것 방지
+    Upgrades.apply(this, c);
+    Sfx.pick();
+    this.pendingLevels--;
+    if (this.pendingLevels > 0) this.openLevelUp(); else this.state = 'play';
+  },
+
+  // ---------- 그리기
+  startStroke(p) {
+    if (this.ink < CFG.ink.minStart) {
+      UI.cursorMsg('먹물 부족!', PAL.red3); Sfx.noInk(); return;
+    }
+    this.cam.x = Math.round(this.cam.x); this.cam.y = Math.round(this.cam.y);   // 그리는 동안 화면 고정
+    const w = {x: p.x + this.cam.x, y: p.y + this.cam.y};
+    this.stroke = {pts: [w], dry: [], spent: 0, broke: false, camX: this.cam.x, camY: this.cam.y, lastT: performance.now(), speed: 0};
+    const g = this.strokeLayer.getContext('2d'); g.clearRect(0, 0, W, H);
+    this.preview = null; this.previewT = 0;
+    Sfx.brushStart();
+  },
+  extendStroke(list) {
+    const s = this.stroke; if (!s) return;
+    const g = this.strokeLayer.getContext('2d');
+    const size = ABIL.thick.brush[this.abil.thick];
+    const stamp = brushStamp(g, PAL.ink, PAL.ink2, size), dry = dryStamp(g, PAL.ink3);
+    let moved = 0;
+    for (const sp of list) {
+      const p = {x: sp.x + s.camX, y: sp.y + s.camY};
+      if (!s.broke) {
+        const last = s.pts[s.pts.length - 1], d = Math.hypot(p.x - last.x, p.y - last.y);
+        if (d < 1) continue;
+        const cost = d * CFG.ink.costPerPx;
+        let q = p;
+        if (this.ink < cost) {                       // 먹물이 떨어짐: 남은 만큼만 긋고 획은 유지
+          const f = this.ink / cost;
+          q = {x: last.x + (p.x - last.x) * f, y: last.y + (p.y - last.y) * f};
+          s.spent += this.ink; this.ink = 0; s.broke = true;
+          s.dry.push(q, p);
+          UI.cursorMsg('먹물이 다 떨어졌다', PAL.cream);
+        } else { this.ink -= cost; s.spent += cost; }
+        s.pts.push(q); moved += d;
+        plotLine(last.x - s.camX, last.y - s.camY, q.x - s.camX, q.y - s.camY, stamp);
+        if (s.broke) plotLine(q.x - s.camX, q.y - s.camY, p.x - s.camX, p.y - s.camY, dry);
+      } else {
+        const last = s.dry[s.dry.length - 1];
+        if (Math.hypot(p.x - last.x, p.y - last.y) < 2) continue;
+        s.dry.push(p);
+        plotLine(last.x - s.camX, last.y - s.camY, p.x - s.camX, p.y - s.camY, dry);   // 마른 붓 자국
+      }
+    }
+    // 붓 소리: 그리는 속도에 따라
+    const now = performance.now(), dtm = Math.max(1, now - s.lastT);
+    s.speed = lerp(s.speed, moved / dtm * 1000, 0.5); s.lastT = now;
+    Sfx.brushSpeed(s.broke ? 0 : s.speed);
+  },
+  finishStroke() {
+    const s = this.stroke; if (!s) return;
+    this.stroke = null; Sfx.brushStop();
+    const res = Recognizer.analyze(s.pts, this.recOpts());
+    if (this.debug) this.logStroke(s.pts, res);
+    const out = Talismans.cast(res);
+    this.lastRec = {res, out, t: 2.5};
+  },
+  // 일시정지 등으로 획 취소: 쓴 먹물을 돌려받음
+  cancelStroke() {
+    const s = this.stroke; if (!s) return;
+    this.ink = Math.min(this.inkMax(), this.ink + s.spent);
+    this.stroke = null; Sfx.brushStop();
+  },
+  logStroke(pts, res) {
+    const rec = {at: new Date().toISOString(), lenient: this.settings.lenient, type: res.type, closedBy: res.closedBy || null,
+      round: res.round != null ? +res.round.toFixed(3) : null, corners: res.corners ?? null, reversals: res.reversals ?? null,
+      turnDeg: res.turnDeg != null ? Math.round(res.turnDeg) : null,
+      pts: pts.map(p => [+(p.x - pts[0].x).toFixed(1), +(p.y - pts[0].y).toFixed(1)])};
+    this.debugLog.push(rec);
+    if (this.debugLog.length > 300) this.debugLog.shift();
+    Store.set('debugStrokes', this.debugLog);
+  },
+  exportDebugLog() {
+    const blob = new Blob([JSON.stringify(this.debugLog, null, 1)], {type: 'application/json'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'stroke-log.json'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  },
+
+  // ---------- 일시정지
+  openPause() {
+    if (this.state === 'pause') return;
+    this.cancelStroke();
+    this.menu = {page: 'main', from: this.state};
+    this.state = 'pause';
+    UI.resetSel();
+  },
+  closePause() { if (this.state === 'pause') { this.state = this.menu.from; UI.resetSel(); } },
+  toTitle() { this.cancelStroke(); this.newRun(); this.resetAct(); this.state = 'title'; UI.resetSel(); },
+
+  // ---------- 입력
+  onKey(code) {
+    const st = this.state;
+    if (code === 'F2') { this.debug = !this.debug; return; }
+    if (st === 'title') {
+      if (code === 'Space' || code === 'Enter' || code === 'NumpadEnter') { Sfx.ui(); UI.activate(); }
+      else UI.navKey(code);
+    } else if (st === 'intro') {
+      if (code === 'Escape') this.openPause();
+      else if (code === 'Space' || code === 'Enter') this.beginPlay();
+    } else if (st === 'play') {
+      if (code === 'Escape' || code === 'Space') this.openPause();
+      else if (this.debug) this.debugKey(code);
+    } else if (st === 'levelup') {
+      if (code === 'Escape') this.openPause();                    // 레벨업 화면에서는 ESC만 메뉴
+      else if (code === 'Digit1' || code === 'Numpad1') this.choose(0);
+      else if (code === 'Digit2' || code === 'Numpad2') this.choose(1);
+      else if (code === 'Digit3' || code === 'Numpad3') this.choose(2);
+      else if (code === 'Enter') UI.activate();
+      else UI.navKey(code);
+    } else if (st === 'pause') {
+      if (code === 'Escape') {
+        if (this.menu.from === 'title') { this.state = 'title'; UI.resetSel(); }
+        else if (this.menu.page !== 'main') { this.menu.page = 'main'; UI.resetSel(); }
+        else this.closePause();
+      }
+      else if (code === 'Space' && this.menu.page === 'main') this.closePause();
+      else if (code === 'Enter' || code === 'Space') UI.activate();
+      else UI.navKey(code);
+    } else if (st === 'dead' || st === 'clear') {
+      if (code === 'Enter' || code === 'Space') UI.activate(); else UI.navKey(code);
+    }
+  },
+  debugKey(code) {
+    if (code === 'KeyK') { this.pendingLevels++; this.level++; }
+    if (code === 'KeyB') { this.t = Math.max(this.t, CFG.act1.bossAt - 3); }
+    if (code === 'KeyG') { this.god = !this.god; UI.cursorMsg(this.god ? '무적 켬' : '무적 끔', PAL.gold); }
+    if (code === 'KeyL') this.exportDebugLog();
+    if (code === 'KeyI') this.ink = this.inkMax();
+  },
+  onPointerDown(p) {
+    if (this.state === 'play') this.startStroke(p);
+    else if (this.state === 'intro') this.beginPlay();
+    else UI.click(p);
+  },
+  onPointerMove(list) { if (this.stroke && this.state === 'play') this.extendStroke(list); },
+  onPointerUp() { if (this.stroke && this.state === 'play') this.finishStroke(); },
+  onBlur() { if (this.state === 'play' || this.state === 'levelup') this.openPause(); },
+
+  // ---------- 업데이트
+  update(dt) {
+    this.realTime += dt;
+    UI.update(dt);
+    if (this.banner) { this.banner.t += dt; if (this.banner.t > this.banner.life) this.banner = null; }
+    if (this.state === 'play') this.updatePlay(dt);
+    else if (this.state === 'levelup') this.choiceT += dt;
+    else if (this.state === 'intro') this.introT += dt;
+    else if (this.state === 'dead') { this.deadT += dt; FX.update(dt, dt); }
+    else if (this.state === 'clear' || this.state === 'title') FX.update(dt, dt);
+    if (this.lastRec) { this.lastRec.t -= dt; if (this.lastRec.t <= 0) this.lastRec = null; }
+  },
+  updatePlay(dt) {
+    const drawing = !!this.stroke;
+    const slow = drawing ? ABIL.focus.slow[this.abil.focus] : 1;      // 그리는 동안 시간 감속
+    const wdt = dt * slow;
+    this.t += wdt; this.time += wdt;
+
+    // 플레이어 이동 (그리는 동안 50%)
+    const P = this.player, ax = Input.axis();
+    P.moving = !!(ax.x || ax.y);
+    if (P.moving) {
+      const L = Math.hypot(ax.x, ax.y);
+      const sp = CFG.player.speed * (1 + 0.05 * this.util.speed) * (drawing ? CFG.player.drawMoveMul : 1);
+      P.x += ax.x / L * sp * dt; P.y += ax.y / L * sp * dt;
+      if (ax.x) P.face = ax.x;
+    }
+    P.animT += dt;
+    P.x = clamp(P.x, 20, CFG.world.w - 20); P.y = clamp(P.y, 30, CFG.world.h - 14);
+    if (drawing) {                                // 그리는 동안 화면이 고정되므로 화면 밖으로 못 나감
+      P.x = clamp(P.x, this.cam.x + 10, this.cam.x + W - 10); P.y = clamp(P.y, this.cam.y + 30, this.cam.y + H - 6);
+    }
+    if (P.inv > 0) P.inv -= wdt;
+
+    // 먹물: 그리지 않을 때만 회복
+    if (!drawing) this.ink = Math.min(this.inkMax(), this.ink + CFG.ink.regen * (1 + 0.1 * this.util.regen) * dt);
+
+    this.updateSpawns(wdt);
+    EN.update(wdt, P.x, P.y - 6, i => { if (EN.bind[i] <= 0) this.hurtPlayer(); });
+    Boss.update(wdt, () => this.hurtPlayer());
+    Talismans.update(wdt);
+    Talismans.updateGuard(wdt, this.time);
+    const range = this.bossDefeated ? 9999 : CFG.orb.pickup + ABIL.magnet.range[this.abil.magnet];
+    Orbs.update(wdt, P, range, v => this.gainXp(v));
+    EN.compact();
+    Orbs.merge(this.cam.x, this.cam.y);
+    FX.update(wdt, dt);
+
+    // 카메라: 그리는 동안 고정, 평소엔 부드럽게 따라감
+    if (!drawing) {
+      const tx = clamp(P.x - W / 2, 0, CFG.world.w - W), ty = clamp(P.y - 12 - H / 2, 0, CFG.world.h - H);
+      const k = 1 - Math.exp(-dt * 7);
+      this.cam.x += (tx - this.cam.x) * k; this.cam.y += (ty - this.cam.y) * k;
+    }
+    // 그리는 중 미리보기 (몇 프레임마다 인식)
+    if (drawing && (this.previewT -= dt) <= 0) {
+      this.previewT = 0.1;
+      const res = this.stroke.pts.length > 3 ? Recognizer.analyze(this.stroke.pts, this.recOpts()) : null;
+      this.preview = res ? Talismans.resolve(res, this.unlocked) : null;
+    }
+
+    if (this.pendingLevels > 0 && !drawing && this.state === 'play') this.openLevelUp();
+    if (this.bossDefeated && (this.restT -= dt) <= 0 && this.state === 'play') {
+      this.cancelStroke();
+      this.state = 'clear'; UI.resetSel();
+    }
+  },
+
+  // ---------- 그리기
+  render(g) {
+    const st = this.state;
+    if (st === 'title') { UI.drawTitle(g); return; }
+    if (st === 'pause' && this.menu.from === 'title') { UI.drawOverlay(g); return; }   // 타이틀에서 연 설정
+    const sh = FX.S.shake > 0.5 ? FX.S.shake : 0;
+    const ox = sh ? Math.round(rand(-sh, sh) * 0.5) : 0, oy = sh ? Math.round(rand(-sh, sh) * 0.5) : 0;
+    const cx = Math.round(this.cam.x) - ox, cy = Math.round(this.cam.y) - oy;
+    Background.draw(g, Math.round(this.cam.x), Math.round(this.cam.y));
+    Talismans.drawMarks(g, cx, cy, this.time);
+    // 그리는 동안 화면이 살짝 어두워짐 (정신 집중일수록 더)
+    if (this.stroke) { g.fillStyle = `rgba(20,18,30,${ABIL.focus.dark[this.abil.focus]})`; g.fillRect(0, 0, W, H); }
+    Orbs.draw(g, cx, cy, this.realTime);
+    EN.draw(g, cx, cy, this.realTime);
+    this.drawPlayer(g, cx, cy);
+    Boss.draw(g, cx, cy, this.realTime);
+    Talismans.drawGuard(g, cx, cy, this.time);
+    Talismans.drawEffects(g, cx, cy);
+    FX.drawParticles(g, cx, cy);
+    if (this.stroke) this.drawStroke(g, ox, oy);
+    Background.drawVignette(g);
+    FX.drawTexts(g, cx, cy);
+    if (this.debug) UI.drawDebug(g, cx, cy);
+    if (FX.S.flash > 0) { g.globalAlpha = Math.min(0.35, FX.S.flash); g.fillStyle = FX.S.flashColor; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+    if (st !== 'intro') UI.drawHud(g);
+    UI.drawOverlay(g);
+    UI.drawCursor(g);
+  },
+  drawPlayer(g, cx, cy) {
+    const P = this.player;
+    if (this.state === 'dead') return;
+    if (P.inv > 0 && ((P.inv * 16) | 0) % 2) return;            // 무적 시간 깜빡임
+    const sx = P.x - cx, sy = P.y - cy;
+    g.fillStyle = 'rgba(28,26,36,0.4)'; g.fillRect(Math.round(sx - 7), Math.round(sy - 1), 14, 2);
+    drawSprite(g, 'hero', P.moving ? 'walk' : 'idle', P.animT, sx, sy, P.face < 0, null);
+  },
+  // 지금 그리고 있는 먹선 (화면 고정 레이어) + 시작점 표시
+  drawStroke(g, ox, oy) {
+    const s = this.stroke;
+    g.drawImage(this.strokeLayer, ox, oy);
+    const st = s.pts[0], sx = Math.round(st.x - s.camX + ox), sy = Math.round(st.y - s.camY + oy);
+    // 시작점으로 돌아오면 닫힌 도형 → 가까워지면 붉은 원으로 알려줌
+    const m = Input.mouse, len = Recognizer.pathLen(s.pts);
+    const near = len > 75 && Math.hypot(m.x - sx, m.y - sy) < Math.max(this.recOpts().closeGap, len * this.recOpts().closeGapRatio);
+    const blink = ((this.realTime * 6) | 0) % 2;
+    pxRect(g, sx - 2, sy - 2, 5, 5, PAL.ink); pxRect(g, sx - 1, sy - 1, 3, 3, near ? PAL.red3 : PAL.red);
+    const r = near ? 7 : 5 + blink;
+    g.fillStyle = near ? PAL.red3 : PAL.red;
+    for (const [dx, dy] of [[-r, 0], [r, 0], [0, -r], [0, r]]) g.fillRect(sx + dx - 1, sy + dy - 1, 2, 2);
+    if (near) pxCircle(g, sx, sy, 9, PAL.red3);
+  },
+};
