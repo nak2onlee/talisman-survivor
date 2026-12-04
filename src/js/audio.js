@@ -112,5 +112,10 @@ const Sfx = (() => {
     },
     brushStart, brushSpeed, brushStop,
   };
-  return Object.assign(S, {init, setVolume, get volume() { return volume; }});
+  // getter는 Object.assign으로 합치면 값으로 굳어 버리므로 defineProperties로 붙임
+  S.init = init; S.setVolume = setVolume;
+  return Object.defineProperties(S, {
+    volume: {get: () => volume},
+    outputGain: {get: () => master ? master.gain.value : null},   // 실제 출력 크기 (확인용)
+  });
 })();
