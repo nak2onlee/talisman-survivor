@@ -24,8 +24,10 @@ const ABILITIES = [
   {id: 'engrave', name: '각인 봉인진', icon: 'engrave', needs: 'seal',
     desc: lv => `봉인진이 ${ABIL.engrave.dur[lv]}초간 바닥에 붉게 새겨져 들어오는 요괴를 태운다`},
   // 2·3막에서 해금되는 부적용 (1막에서는 나오지 않음)
-  {id: 'chain', name: '연쇄 뇌부', icon: 'iconZig', needs: 'thunder', desc: () => '번개가 주변 요괴로 튄다'},
-  {id: 'rope', name: '금줄 강화', icon: 'iconSquare', needs: 'rope', desc: () => '묶는 시간 증가, 묶인 요괴가 받는 피해 증가'},
+  {id: 'chain', name: '연쇄 뇌부', icon: 'iconZig', needs: 'thunder',
+    desc: lv => `뇌부에 맞은 요괴 ${ABIL.chain.origins[lv]}마리에서 번개가 갈라져 주변 요괴로 ${ABIL.chain.jumps[lv]}번 튄다`},
+  {id: 'rope', name: '금줄 강화', icon: 'iconSquare', needs: 'rope',
+    desc: lv => `금줄이 ${ABIL.rope.dur[lv]}초 더 묶고, 묶인 요괴가 받는 피해 +${Math.round(ABIL.rope.vuln[lv] * 100)}%. 종이 술이 늘어난다`},
   {id: 'bomb', name: '폭부 강화', icon: 'iconTri', needs: 'bomb', desc: () => '폭발 범위와 피해 증가'},
 ];
 const UTILITIES = [

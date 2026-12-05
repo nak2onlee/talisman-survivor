@@ -4,8 +4,21 @@
    화면 상태: title → intro(부적 해금 안내) → play ⇄ levelup / pause → dead / clear
    ========================================================================= */
 const ACTS = {
-  1: {name: '1막', place: '마을 어귀', unlocked: ['slash', 'seal'], newTalismans: ['slash', 'seal']},
+  1: {name: '1막', place: '마을 어귀', unlocked: ['slash', 'seal'], newTalismans: ['slash', 'seal'],
+    ring: ['잡귀 무리가 둘러싼다!', '크게 원을 그려 한꺼번에 봉인하라'],
+    boss: ['돌탈 수문장', '봉인진으로 돌진을 끊고, 빈틈에 일필로 베어라'],
+    defeat: ['수문장을 쓰러뜨렸다', '마을 어귀가 잠시 고요해진다'],
+    clear: '마을 어귀를 지켜냈다',
+    hints: ['한 획으로 3마리 이상 맞히면 먹물이 회복된다 · 거대 요괴는 가끔 체력을 채우는 약초를 떨군다']},
+  2: {name: '2막', place: '버려진 사찰', unlocked: ['slash', 'seal', 'thunder', 'rope'], newTalismans: ['thunder', 'rope'],
+    ring: ['요괴 무리가 둘러싼다!', '봉인진으로 가두거나 뇌부로 쓸어버려라'],
+    boss: ['스승의 그림자', '흉내 낸 부적을 피하고, 그리는 도중 가두어 붓을 끊어라'],
+    defeat: ['스승의 그림자가 흩어졌다', '마지막 먹 한 방울이 붓에 스며든다'],
+    clear: '사찰에 드리운 그림자를 걷어냈다',
+    hints: ['떼거리 요괴는 뇌부로 · 웅크린 돌진 요괴는 금줄로 세워라 · 먹물 요괴의 탄은 선으로 지울 수 있다',
+      '바닥의 먹 얼룩을 밟으면 먹물이 빠져나간다 · 1막 부적도 그대로 쓸 수 있다']},
 };
+const LAST_ACT = 2;          // 지금 만들어진 마지막 막
 
 const Game = {
   state: 'title',
@@ -22,7 +35,7 @@ const Game = {
   cam: {x: 0, y: 0},
   pendingLevels: 0, choices: [], choiceT: 0,
   bossSpawned: false, bossDefeated: false, restT: 0,
-  spawnAcc: 0, nextGiant: 0, ringsDone: 0,
+  spawnAcc: 0, nextGiant: 0, nextSwarm: 0, nextCharger: 0, nextSpitter: 0, ringsDone: 0,
   stats: {casts: {}},
   banner: null,
   snapshot: null,
@@ -38,12 +51,14 @@ const Game = {
     this.debug = /[?&]debug/.test(location.search);
     this.debugLog = Store.get('debugStrokes', []);
     this.strokeLayer = makeCanvas(W, H);
-    Background.build();
+    Background.build(1);
     this.newRun();
     this.state = 'title';
   },
   saveSettings() { Store.set('settings', this.settings); Sfx.setVolume(this.settings.sfx / 10); },
 
+  actCfg() { return CFG.acts[this.act]; },
+  globalT() { return this.actCfg().start + this.t; },        // 게임 전체 시간 (HUD 표시, 요괴 체력)
   inkMax() { return CFG.ink.max + ABIL.inkpot.max[this.abil.inkpot]; },
   recOpts() { return Object.assign({}, CFG.rec, this.settings.lenient ? CFG.rec.lenient : {}); },
 
@@ -67,7 +82,8 @@ const Game = {
   },
   // 막 시작: 화면의 요괴와 바닥 효과는 초기화, 먹물 가득
   resetAct() {
-    EN.clear(); Orbs.clear(); HealItems.clear(); Talismans.clear(); Boss.clear(); FX.clear();
+    EN.clear(); Orbs.clear(); HealItems.clear(); Talismans.clear(); Boss.clear(); Hazards.clear(); FX.clear();
+    Background.build(this.act);
     this.unlocked = ACTS[this.act].unlocked.slice();
     this.t = 0; this.time = 0;
     this.ink = this.inkMax();
@@ -77,11 +93,37 @@ const Game = {
     this.cam.y = clamp(this.player.y - H / 2, 0, CFG.world.h - H);
     this.pendingLevels = 0; this.choices = [];
     this.bossSpawned = false; this.bossDefeated = false; this.restT = 0;
-    this.spawnAcc = 0; this.nextGiant = CFG.act1.giantFirst; this.ringsDone = 0;
+    const A = this.actCfg();
+    this.spawnAcc = 0; this.nextGiant = A.giantFirst; this.ringsDone = 0;
+    this.nextSwarm = A.swarmFirst ?? Infinity; this.nextCharger = A.chargerFirst ?? Infinity; this.nextSpitter = A.spitterFirst ?? Infinity;
     this.stats = {casts: {}, startKills: this.kills};
     this.banner = null; this.lastRec = null;
   },
-  startNewGame() { this.newRun(); this.resetAct(); this.state = 'intro'; this.introT = 0; },
+  startNewGame() {
+    this.newRun();
+    const m = location.search.match(/[?&]act=(\d)/);            // 테스트용: ?act=2 → 1막을 마친 것처럼 레벨을 올려 2막부터
+    if (m && +m[1] > 1 && ACTS[+m[1]]) { this.skipTo(+m[1]); return; }
+    this.resetAct(); this.state = 'intro'; this.introT = 0;
+  },
+  // 다음 막: 레벨·능력·점수는 이어지고, 체력은 최대치의 절반만큼 회복, 먹물은 가득
+  startAct(n) {
+    const P = this.player;
+    this.act = n;
+    P.hp = Math.min(P.maxHp, P.hp + Math.ceil(P.maxHp / 2));
+    this.takeSnapshot();
+    this.resetAct();
+    this.state = 'intro'; this.introT = 0;
+    UI.resetSel();
+  },
+  skipTo(n) {
+    for (let a = 1; a < n; a++) {
+      this.act = a; this.unlocked = ACTS[a].unlocked.slice();
+      const lv = a === 1 ? 7 : 12;
+      while (this.level < lv) { this.level++; Upgrades.apply(this, pick(Upgrades.roll(this, this.unlocked))); }
+      this.kills += a * 400;
+    }
+    this.startAct(n);
+  },
   restartAct() { this.restoreSnapshot(); this.resetAct(); this.beginPlay(); },
   beginPlay() {
     this.state = 'play';
@@ -89,7 +131,7 @@ const Game = {
   },
 
   // ---------- 요괴 등장
-  spawnEnemy(type, x, y) { return EN.spawn(type, clamp(x, 10, CFG.world.w - 10), clamp(y, 10, CFG.world.h - 10), this.t); },
+  spawnEnemy(type, x, y) { return EN.spawn(type, clamp(x, 10, CFG.world.w - 10), clamp(y, 10, CFG.world.h - 10), this.globalT()); },
   offscreenPos(margin = 24) {
     const {w, h} = CFG.world, c = this.cam;
     for (let k = 0; k < 10; k++) {
@@ -106,12 +148,27 @@ const Game = {
   },
   updateSpawns(dt) {
     if (this.bossDefeated) return;
-    const A = CFG.act1, t = this.t;
+    const A = this.actCfg(), t = this.t, act = ACTS[this.act];
     this.spawnAcc += A.jabgwiRate(t) * (this.bossSpawned ? A.bossSpawnMul : 1) * dt;
     while (this.spawnAcc >= 1) { this.spawnAcc -= 1; const p = this.offscreenPos(); this.spawnEnemy(ETYPE.JABGWI, p.x, p.y); }
     if (!this.bossSpawned && t >= this.nextGiant) {
       const p = this.offscreenPos(30); this.spawnEnemy(ETYPE.GIANT, p.x, p.y);
       this.nextGiant = t + A.giantEvery(t);
+    }
+    // 2막: 떼거리 요괴는 한 덩어리로 몰려옴 → 뇌부 한 획으로 쓸어버릴 기회
+    const mul = this.bossSpawned ? 2.2 : 1;           // 보스전 동안은 뜸하게
+    if (t >= this.nextSwarm) {
+      const p = this.offscreenPos(30), n = A.swarmSize(t);
+      for (let k = 0; k < n; k++) this.spawnEnemy(ETYPE.SWARM, p.x + rand(-14, 14), p.y + rand(-14, 14));
+      this.nextSwarm = t + A.swarmEvery(t) * mul;
+    }
+    if (t >= this.nextCharger) {
+      const p = this.offscreenPos(24); this.spawnEnemy(ETYPE.CHARGER, p.x, p.y);
+      this.nextCharger = t + A.chargerEvery(t) * mul;
+    }
+    if (t >= this.nextSpitter) {
+      if (EN.count(ETYPE.SPITTER) < A.spitterMax) { const p = this.offscreenPos(24); this.spawnEnemy(ETYPE.SPITTER, p.x, p.y); }
+      this.nextSpitter = t + A.spitterEvery(t) * mul;
     }
     // 잡귀 무리가 둥글게 둘러쌈 → 봉인진으로 한꺼번에 잡을 기회
     if (this.ringsDone < A.rings.length && t >= A.rings[this.ringsDone]) {
@@ -121,19 +178,21 @@ const Game = {
         const a = k / n * TAU;
         this.spawnEnemy(ETYPE.JABGWI, P.x + Math.cos(a) * R * 1.2, P.y + Math.sin(a) * R * 0.8);
       }
-      this.banner = {text: '잡귀 무리가 둘러싼다!', sub: '크게 원을 그려 한꺼번에 봉인하라', t: 0, life: 2.2, color: PAL.red3, small: true};
+      this.banner = {text: act.ring[0], sub: act.ring[1], t: 0, life: 2.2, color: PAL.red3, small: true};
     }
     if (!this.bossSpawned && t >= A.bossAt) {
       this.bossSpawned = true;
-      Boss.spawn(this.player.x, this.player.y);
-      this.banner = {text: '돌탈 수문장', sub: '봉인진으로 돌진을 끊고, 빈틈에 일필로 베어라', t: 0, life: 3.2, color: PAL.red3};
+      Boss.spawn(this.act, this.player.x, this.player.y);
+      this.banner = {text: act.boss[0], sub: act.boss[1], t: 0, life: 3.2, color: this.act === 2 ? PAL.P : PAL.red3};
     }
   },
   onBossDefeated() {
-    this.bossDefeated = true; this.restT = CFG.act1.restAfterBoss;
+    this.bossDefeated = true; this.restT = this.actCfg().restAfterBoss;
     // 남은 요괴는 먹으로 흩어짐
     for (let i = 0; i < EN.n; i++) if (!EN.dead[i]) Talismans.hurtEnemy(i, 9999, PAL.cream);
-    this.banner = {text: '수문장을 쓰러뜨렸다', sub: '마을 어귀가 잠시 고요해진다', t: 0, life: 3.5, color: PAL.cream};
+    Hazards.clear();
+    const d = ACTS[this.act].defeat;
+    this.banner = {text: d[0], sub: d[1], t: 0, life: 3.5, color: PAL.cream};
   },
 
   // ---------- 피격
@@ -297,7 +356,10 @@ const Game = {
   },
   debugKey(code) {
     if (code === 'KeyK') { this.pendingLevels++; this.level++; }
-    if (code === 'KeyB') { this.t = Math.max(this.t, CFG.act1.bossAt - 3); }
+    if (code === 'KeyB') { this.t = Math.max(this.t, this.actCfg().bossAt - 3); }
+    if (code === 'KeyN' && !this.bossDefeated) {      // 이 막 바로 끝내기
+      if (Boss.alive()) { Boss.b.hp = 1; Boss.b.alpha = 1; Boss.hurt(9999); } else { this.bossSpawned = true; this.onBossDefeated(); }
+    }
     if (code === 'KeyG') { this.god = !this.god; UI.cursorMsg(this.god ? '무적 켬' : '무적 끔', PAL.gold); }
     if (code === 'KeyL') this.exportDebugLog();
     if (code === 'KeyI') this.ink = this.inkMax();
@@ -349,8 +411,9 @@ const Game = {
     if (!drawing) this.ink = Math.min(this.inkMax(), this.ink + CFG.ink.regen * (1 + 0.1 * this.util.regen) * dt);
 
     this.updateSpawns(wdt);
-    EN.update(wdt, P.x, P.y - 6, i => { if (EN.bind[i] <= 0) this.hurtPlayer(); });
+    EN.update(wdt, P.x, P.y - 6, () => this.hurtPlayer());
     Boss.update(wdt, () => this.hurtPlayer());
+    Hazards.update(wdt, P);
     Talismans.update(wdt);
     Talismans.updateGuard(wdt, this.time);
     const range = this.bossDefeated ? 9999 : CFG.orb.pickup + ABIL.magnet.range[this.abil.magnet];
@@ -389,7 +452,9 @@ const Game = {
     const ox = sh ? Math.round(rand(-sh, sh) * 0.5) : 0, oy = sh ? Math.round(rand(-sh, sh) * 0.5) : 0;
     const cx = Math.round(this.cam.x) - ox, cy = Math.round(this.cam.y) - oy;
     Background.draw(g, Math.round(this.cam.x), Math.round(this.cam.y));
+    Hazards.drawStains(g, cx, cy);
     Talismans.drawMarks(g, cx, cy, this.time);
+    Boss.drawUnder(g, cx, cy, this.realTime);
     // 그리는 동안 화면이 살짝 어두워짐 (정신 집중일수록 더)
     if (this.stroke) { g.fillStyle = `rgba(20,18,30,${ABIL.focus.dark[this.abil.focus]})`; g.fillRect(0, 0, W, H); }
     HealItems.draw(g, cx, cy, this.realTime);
@@ -397,6 +462,7 @@ const Game = {
     EN.draw(g, cx, cy, this.realTime);
     this.drawPlayer(g, cx, cy);
     Boss.draw(g, cx, cy, this.realTime);
+    Hazards.drawShots(g, cx, cy, this.realTime);
     Talismans.drawGuard(g, cx, cy, this.time);
     Talismans.drawEffects(g, cx, cy);
     FX.drawParticles(g, cx, cy);

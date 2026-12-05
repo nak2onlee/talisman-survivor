@@ -2,7 +2,7 @@
 /* =========================================================================
    ui.js — 화면 UI
    HUD, 커서 옆 먹물 방울 게이지, 그리는 중 부적 미리보기,
-   타이틀 / 부적 해금 안내 / 레벨업 카드 / 일시정지 메뉴 / 죽었을 때 / 1막 완료
+   타이틀 / 부적 해금 안내 / 레벨업 카드 / 일시정지 메뉴 / 죽었을 때 / 막 완료
    버튼은 매 프레임 그릴 때 목록을 만들고, 클릭과 키보드(↑↓, Enter, ←→)가 같은 목록을 쓴다.
    ========================================================================= */
 const UI = (() => {
@@ -111,7 +111,7 @@ const UI = (() => {
     pxRect(g, ix + 1, iy + 1, iw, 3, PAL.paper3);
     pxRect(g, ix + 1, iy + 1, Math.round(iw * f), 3, f <= CFG.ink.lowRatio ? PAL.red : PAL.ink2);
     // 시간, 처치 수
-    drawText(g, fmtTime(G.t), W / 2, 7, 'body', PAL.cream, 'center', PAL.ink);
+    drawText(g, fmtTime(G.globalT()), W / 2, 7, 'body', PAL.cream, 'center', PAL.ink);
     drawText(g, `처치 ${G.kills}`, W - 6, 7, 'small', PAL.cream, 'right', PAL.ink);
     if (G.god) drawText(g, '무적', W - 6, 19, 'small', PAL.gold, 'right', PAL.ink);
     Boss.drawHud(g);
@@ -192,7 +192,27 @@ const UI = (() => {
   // ---------- 부적 해금 안내 (막 시작)
   const demoLine = Array.from({length: 40}, (_, i) => ({x: 30 + i * 2.6 + Math.sin(i / 6) * 4, y: 66 - i * 1.2 + Math.sin(i / 4) * 2}));
   const demoCircle = Array.from({length: 50}, (_, i) => { const a = -Math.PI / 2 + i / 49 * TAU * 1.03; return {x: 85 + Math.cos(a) * 36, y: 46 + Math.sin(a) * 28}; });
-  function demoCard(g, x, y, key, pts, closed) {
+  // 지그재그: 꼭짓점 사이를 잘게 나눈 점
+  const demoZig = (() => {
+    const v = [[22, 64], [50, 26], [72, 68], [98, 24], [122, 66], [146, 30]], out = [];
+    for (let k = 1; k < v.length; k++) for (let i = 0; i < 8; i++) out.push({x: lerp(v[k - 1][0], v[k][0], i / 8), y: lerp(v[k - 1][1], v[k][1], i / 8)});
+    out.push({x: 146, y: 30});
+    return out;
+  })();
+  const demoSquare = (() => {
+    const v = [[44, 14], [128, 16], [126, 80], [42, 78], [44, 16]], out = [];
+    for (let k = 1; k < v.length; k++) for (let i = 0; i < 12; i++) out.push({x: lerp(v[k - 1][0], v[k][0], i / 12), y: lerp(v[k - 1][1], v[k][1], i / 12)});
+    out.push({x: 44, y: 16});
+    return out;
+  })();
+  const DEMOS = {
+    slash: {pts: demoLine, ghosts: [[52, 46], [95, 34], [70, 66]], sprite: 'jabgwi', done: 'flash', vanish: true, color: PAL.white},
+    seal: {pts: demoCircle, ghosts: [[70, 40], [95, 52], [84, 30]], sprite: 'jabgwi', done: 'bind', closed: true, color: PAL.red},
+    thunder: {pts: demoZig, ghosts: [[40, 40], [60, 52], [86, 44], [110, 50], [132, 42], [74, 34]], sprite: 'swarm', done: 'shock', vanish: true, color: PAL.J},
+    rope: {pts: demoSquare, ghosts: [[70, 52], [100, 40]], sprite: 'charger', done: 'freeze', closed: true, color: PAL.Y},
+  };
+  function demoCard(g, x, y, key) {
+    const D = DEMOS[key], pts = D.pts, closed = !!D.closed;
     const w = 190, h = 186, T = TALISMAN[key];
     panel(g, x, y, w, h);
     // 그림 시연 영역
@@ -202,15 +222,15 @@ const UI = (() => {
     const t = Game.introT % 3.2, n = Math.min(pts.length, Math.floor(t / 1.4 * pts.length));
     const done = n >= pts.length;
     // 요괴 몇 마리
-    const ghosts = closed ? [[70, 40], [95, 52], [84, 30]] : [[52, 46], [95, 34], [70, 66]];
-    for (const [gx, gy] of ghosts) {
-      const variant = done && t < 2.8 ? (closed ? 'bind' : 'flash') : null;
-      if (!(done && !closed && t > 2.0)) drawSprite(g, 'jabgwi', 'move', Game.introT + gx, ax + gx, ay + gy + 6, false, variant);
+    const spec = SPRITE_SPECS[D.sprite];
+    for (const [gx, gy] of D.ghosts) {
+      const variant = done && t < 2.8 ? D.done : null;
+      if (!(done && D.vanish && t > 2.0)) drawSprite(g, D.sprite, 'move', Game.introT + gx, ax + gx, ay + gy + spec.h / 2, gx > 80, variant);
     }
     if (n > 1) {
-      const red = closed && done && !(t < 1.7 && ((t * 20) | 0) % 2);
-      const white = !closed && done && t < 1.55;
-      const stamp = brushStamp(g, red ? PAL.red : white ? PAL.white : PAL.ink, red ? PAL.red2 : PAL.ink2, 2);
+      // 다 그리면 부적 색으로 바뀜 (닫힌 도형은 깜빡이다 바뀌고, 열린 선은 번쩍인 뒤 먹으로)
+      const lit = closed ? done && !(t < 1.7 && ((t * 20) | 0) % 2) : done && t < 1.55;
+      const stamp = brushStamp(g, lit ? D.color : PAL.ink, lit ? (closed ? PAL.red2 : D.color) : PAL.ink2, 2);
       for (let i = 1; i < n; i++) plotLine(ax + pts[i - 1].x, ay + pts[i - 1].y, ax + pts[i].x, ay + pts[i].y, stamp);
     }
     if (!done) {                             // 붓 끝
@@ -226,11 +246,12 @@ const UI = (() => {
     dim(g, 0.7);
     drawText(g, `${ACTS[Game.act].name} · ${ACTS[Game.act].place}`, W / 2, 18, 'huge', PAL.cream, 'center', PAL.ink);
     drawText(g, '새 부적을 익혔다', W / 2, 54, 'body', PAL.red3, 'center', PAL.ink);
-    demoCard(g, W / 2 - 200, 76, 'slash', demoLine, false);
-    demoCard(g, W / 2 + 10, 76, 'seal', demoCircle, true);
-    drawText(g, 'WASD 이동 · 마우스 왼쪽 버튼을 누른 채 그리기 · 그리는 동안 시간이 느려진다', W / 2, 274, 'small', PAL.cream, 'center', PAL.ink);
-    drawText(g, '한 획으로 3마리 이상 맞히면 먹물이 회복된다 · 거대 요괴는 가끔 체력을 채우는 약초를 떨군다', W / 2, 288, 'small', PAL.cream, 'center', PAL.ink);
-    drawText(g, 'ESC/스페이스바 일시정지', W / 2, 300, 'small', PAL.cream, 'center', PAL.ink);
+    const act = ACTS[Game.act], keys = act.newTalismans;
+    demoCard(g, W / 2 - 200, 76, keys[0]);
+    demoCard(g, W / 2 + 10, 76, keys[1]);
+    const lines = Game.act === 1 ? ['WASD 이동 · 마우스 왼쪽 버튼을 누른 채 그리기 · 그리는 동안 시간이 느려진다', ...act.hints] : act.hints;
+    lines.forEach((l, i) => drawText(g, l, W / 2, 274 + i * 13, 'small', PAL.cream, 'center', PAL.ink));
+    drawText(g, 'ESC/스페이스바 일시정지', W / 2, 274 + lines.length * 13, 'small', PAL.cream, 'center', PAL.ink);
     if (((Game.introT * 2) | 0) % 2 === 0) drawText(g, '클릭하거나 스페이스바를 눌러 시작', W / 2, 318, 'bold', PAL.white, 'center', PAL.ink);
   }
 
@@ -363,7 +384,7 @@ const UI = (() => {
     dim(g, a, '40,10,16');
     if (G.deadT < 0.8) return;
     drawText(g, '서연이 쓰러졌다', W / 2, 90, 'huge', PAL.red3, 'center', PAL.ink);
-    drawText(g, `${ACTS[G.act].name} ${fmtTime(G.t)} · 처치 ${G.kills} · Lv ${G.level}`, W / 2, 132, 'body', PAL.cream, 'center', PAL.ink);
+    drawText(g, `${ACTS[G.act].name} ${fmtTime(G.globalT())} · 처치 ${G.kills} · Lv ${G.level}`, W / 2, 132, 'body', PAL.cream, 'center', PAL.ink);
     buttonList(g, [
       {label: '이 막 처음부터', action: () => G.restartAct()},
       {label: '처음부터', action: () => G.startNewGame()},
@@ -375,9 +396,10 @@ const UI = (() => {
     dim(g, 0.65);
     panel(g, W / 2 - 190, 24, 380, 312);
     drawText(g, `${ACTS[G.act].name} 완료`, W / 2, 34, 'huge', PAL.red, 'center');
-    drawText(g, '마을 어귀를 지켜냈다', W / 2, 70, 'body', PAL.ink2, 'center');
-    const rows = [['처치 수', `${G.kills}`], ['생존 시간', fmtTime(G.t)], ['도달 레벨', `Lv ${G.level}`], ['점수', `${G.score}`],
-      ['그린 부적', `일필 ${G.stats.casts.slash || 0} · 봉인진 ${G.stats.casts.seal || 0}`]];
+    drawText(g, ACTS[G.act].clear, W / 2, 70, 'body', PAL.ink2, 'center');
+    const casts = G.unlocked.map(k => `${TALISMAN[k].name} ${G.stats.casts[k] || 0}`).join(' · ');
+    const rows = [['처치 수', `${G.kills}`], ['생존 시간', fmtTime(G.globalT())], ['도달 레벨', `Lv ${G.level}`], ['점수', `${G.score}`],
+      ['그린 부적', casts]];
     let y = 94;
     for (const [k, v] of rows) {
       drawText(g, k, W / 2 - 150, y, 'body', PAL.ink2);
@@ -396,8 +418,15 @@ const UI = (() => {
       drawText(g, String(G.abil[a.id]), x + 19, y + 12, 'small', PAL.red, 'right');
       x += 24;
     }
-    drawText(g, '2막 「버려진 사찰」은 준비 중입니다', W / 2, 254, 'small', PAL.ink3, 'center');
-    const items = [{label: '처음부터 다시', action: () => G.startNewGame()}, {label: '타이틀로', action: () => G.toTitle()}];
+    const next = G.act + 1;
+    let items;
+    if (next <= LAST_ACT) {
+      drawText(g, `다음: ${ACTS[next].name} 「${ACTS[next].place}」 · 체력을 절반 회복하고 이어서 한다`, W / 2, 254, 'small', PAL.ink3, 'center');
+      items = [{label: `${ACTS[next].name}으로`, action: () => G.startAct(next)}, {label: '타이틀로', action: () => G.toTitle()}];
+    } else {
+      drawText(g, '3막 「묵귀의 골짜기」는 준비 중입니다', W / 2, 254, 'small', PAL.ink3, 'center');
+      items = [{label: '처음부터 다시', action: () => G.startNewGame()}, {label: '타이틀로', action: () => G.toTitle()}];
+    }
     items.forEach((it, i) => { const bi = addButton(Object.assign({x: W / 2 - 150 + i * 160, y: 276, w: 140, h: 20}, it)); drawButton(g, bi); });
   }
 
@@ -427,7 +456,7 @@ const UI = (() => {
       r && r.res && r.res.round != null ? `둥근 정도 ${r.res.round.toFixed(2)} · 꼭짓점 ${r.res.corners}` : '',
       r && r.res && r.res.reversals != null ? `반대로 꺾임 ${r.res.reversals} · 직선도 ${(r.res.straightness || 0).toFixed(2)}` : '',
       r && r.res && r.res.turnDeg != null ? `누적 회전 ${Math.round(r.res.turnDeg)}° · 길이 ${Math.round(r.res.len)}` : '',
-      `기록 ${G.debugLog.length}개 · L 내보내기 · K 레벨업 · B 보스 · G 무적 · I 먹물`,
+      `기록 ${G.debugLog.length}개 · L 내보내기 · K 레벨업 · B 보스 · N 막 끝내기 · G 무적 · I 먹물`,
     ].filter(Boolean);
     pxRect(g, 4, 28, 250, lines.length * 11 + 4, 'rgba(10,8,14,0.7)');
     lines.forEach((l, i) => drawText(g, l, 7, 30 + i * 11, 'small', PAL.soul));

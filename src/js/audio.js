@@ -110,6 +110,23 @@ const Sfx = (() => {
       noise('lowpass', 1200, 40, 1.6, 0.6); tone('sine', 120, 30, 1.4, 0.3);
       [392, 523, 659].forEach((f, i) => tone('sine', f, f, 1.2, 0.08, 0.5 + i * 0.12));
     },
+    // ---- 2막
+    thunder() {
+      if (!ok('thunder', 0.06)) return;
+      noise('highpass', 6000, 1500, 0.12, 0.4);                       // 지직
+      noise('lowpass', 900, 70, 0.6, 0.45, 0.03);                     // 우르릉
+      tone('square', 1200, 300, 0.08, 0.05);
+    },
+    rope() {
+      if (!ok('rope', 0.06)) return;
+      noise('bandpass', 700, 500, 0.18, 0.3, 0, 4);                    // 새끼줄이 팽팽해지는 소리
+      [880, 1175].forEach((f, i) => tone('triangle', f, f, 0.35, 0.07, 0.05 + i * 0.07));   // 방울
+    },
+    spit() { if (!ok('spit', 0.12)) return; noise('lowpass', 1200, 300, 0.12, 0.18); tone('sine', 260, 120, 0.1, 0.06); },
+    teleport() { if (!ok('tp', 0.2)) return; tone('sine', 700, 120, 0.45, 0.09); noise('bandpass', 2500, 400, 0.4, 0.12, 0, 2); },
+    appear() { if (!ok('appear', 0.2)) return; tone('sine', 150, 600, 0.3, 0.08); noise('bandpass', 400, 2400, 0.3, 0.12, 0, 2); },
+    mimic() { if (!ok('mimic', 0.3)) return; tone('sawtooth', 130, 98, 0.9, 0.06); noise('bandpass', 1600, 1100, 0.8, 0.1, 0, 1); },
+    mimicHit() { if (!ok('mimicHit', 0.1)) return; tone('sine', 98, 98, 0.7, 0.2); tone('sine', 139, 139, 0.6, 0.1, 0.01); noise('lowpass', 400, 90, 0.3, 0.35); },
     brushStart, brushSpeed, brushStop,
   };
   // getter는 Object.assign으로 합치면 값으로 굳어 버리므로 defineProperties로 붙임

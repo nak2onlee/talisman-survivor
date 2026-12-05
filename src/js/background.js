@@ -1,25 +1,53 @@
 "use strict";
 /* =========================================================================
-   background.js — 1막 배경 "밤의 마을 어귀"
-   어둡게 가라앉은 한지 위에 먹으로 그린 길·돌·풀·돌담·등불.
-   맵 전체(1920×1080)를 한 번만 그려 두고 매 프레임 필요한 부분만 복사한다.
+   background.js — 막별 배경
+   1막 "밤의 마을 어귀": 어둡게 가라앉은 한지 위에 먹으로 그린 길·돌·풀·돌담·등불
+   2막 "버려진 사찰": 금 간 박석 마당, 무너진 석탑, 흩어진 기와, 석등, 무너진 담
+   맵 전체(1920×1080)를 막마다 한 번만 그려 두고 매 프레임 필요한 부분만 복사한다.
    ========================================================================= */
 const Background = (() => {
   let world = null, vignette = null;
+  const worlds = {};
 
-  function build() {
-    const {w, h} = CFG.world;
-    world = makeCanvas(w, h);
-    const g = world.getContext('2d'), rnd = seeded(20261204);
-    const dot = (x, y, c, s = 1) => { g.fillStyle = c; g.fillRect(x | 0, y | 0, s, s); };
+  /** act 막의 배경으로 바꿈 (처음이면 그림) */
+  function build(act = 1) {
+    if (!worlds[act]) worlds[act] = act === 2 ? buildTemple() : buildVillage();
+    world = worlds[act];
+    if (!vignette) vignette = buildVignette();
+  }
 
-    // 한지 바탕 + 섬유 결
+  // 공통: 한지 바탕 + 섬유 결
+  function paperBase(g, w, h, rnd, dot) {
     g.fillStyle = PAL.paper; g.fillRect(0, 0, w, h);
     for (let i = 0; i < w * h / 60; i++) dot(rnd() * w, rnd() * h, rnd() < 0.6 ? PAL.paper2 : PAL.paper3);
     for (let i = 0; i < w * h / 2500; i++) {
       let x = rnd() * w, y = rnd() * h;
       for (let k = 0; k < 8; k++) { dot(x, y, PAL.paperHi); x += 1; y += rnd() < 0.3 ? 1 : 0; }
     }
+  }
+  // 먹 외곽선 작은 돌
+  function stoneFn(g) {
+    return (x, y, s) => {
+      x |= 0; y |= 0;
+      g.fillStyle = PAL.ink2; g.fillRect(x, y, s + 2, s); g.fillRect(x + 1, y - 1, s, s + 2);
+      g.fillStyle = PAL.C; g.fillRect(x + 1, y, s, s); g.fillStyle = PAL.c; g.fillRect(x + 1, y, Math.max(1, s - 1), 1);
+    };
+  }
+  // 등불·석등 빛 번짐 (디더링 점)
+  function glow(g, rnd, dot, x, y, r, n, inner, outer) {
+    for (let k = 0; k < n; k++) {
+      const a = rnd() * TAU, d = Math.sqrt(rnd()) * r;
+      if (((x + Math.cos(a) * d) | 0) % 2 === ((y + Math.sin(a) * d) | 0) % 2) dot(x + Math.cos(a) * d, y + Math.sin(a) * d, d < r * 0.45 ? inner : outer);
+    }
+  }
+
+  function buildVillage() {
+    const {w, h} = CFG.world;
+    const world = makeCanvas(w, h);
+    const g = world.getContext('2d'), rnd = seeded(20261204);
+    const dot = (x, y, c, s = 1) => { g.fillStyle = c; g.fillRect(x | 0, y | 0, s, s); };
+
+    paperBase(g, w, h, rnd, dot);
     // 얼룩 (어두운 땅)
     for (let i = 0; i < 70; i++) {
       const cx = rnd() * w, cy = rnd() * h, r = 20 + rnd() * 60;
@@ -45,12 +73,7 @@ const Background = (() => {
     road([{x: 975, y: 560}, {x: 1300, y: 500}, {x: 1600, y: 560}, {x: 1930, y: 520}], 18);
     road([{x: 960, y: 640}, {x: 600, y: 700}, {x: 300, y: 640}, {x: -10, y: 680}], 18);
 
-    // 먹 외곽선 작은 돌
-    const stone = (x, y, s) => {
-      x |= 0; y |= 0;
-      g.fillStyle = PAL.ink2; g.fillRect(x, y, s + 2, s); g.fillRect(x + 1, y - 1, s, s + 2);
-      g.fillStyle = PAL.C; g.fillRect(x + 1, y, s, s); g.fillStyle = PAL.c; g.fillRect(x + 1, y, Math.max(1, s - 1), 1);
-    };
+    const stone = stoneFn(g);
     for (let i = 0; i < 260; i++) stone(rnd() * w, rnd() * h, 1 + (rnd() * 3 | 0));
     // 풀 (먹으로 짧게 친 획)
     for (let i = 0; i < 900; i++) {
@@ -83,16 +106,124 @@ const Background = (() => {
 
     // 등불 (붉은 빛 번짐은 디더링 점으로)
     const lantern = (x, y) => {
-      for (let k = 0; k < 220; k++) {
-        const a = rnd() * TAU, d = Math.sqrt(rnd()) * 26;
-        if (((x + Math.cos(a) * d) | 0) % 2 === ((y + Math.sin(a) * d) | 0) % 2) dot(x + Math.cos(a) * d, y + Math.sin(a) * d, d < 12 ? PAL.gold : PAL.c);
-      }
+      glow(g, rnd, dot, x, y, 26, 220, PAL.gold, PAL.c);
       g.fillStyle = PAL.ink; g.fillRect(x - 3, y - 4, 7, 9); g.fillStyle = PAL.red; g.fillRect(x - 2, y - 3, 5, 7);
       g.fillStyle = PAL.gold; g.fillRect(x - 1, y - 1, 3, 3);
     };
     for (const [x, y] of [[880, 900], [1040, 900], [700, 640], [1250, 520], [960, 330], [400, 300], [1500, 820], [300, 900], [1650, 250]]) lantern(x, y);
+    return world;
+  }
 
-    vignette = buildVignette();
+  // ---------- 2막: 버려진 사찰 (먹빛이 더 짙고 보랏빛으로 가라앉은 밤)
+  function buildTemple() {
+    const {w, h} = CFG.world;
+    const world = makeCanvas(w, h);
+    const g = world.getContext('2d'), rnd = seeded(20261205);
+    const dot = (x, y, c, s = 1) => { g.fillStyle = c; g.fillRect(x | 0, y | 0, s, s); };
+    const stone = stoneFn(g);
+    paperBase(g, w, h, rnd, dot);
+    // 이끼 낀 땅 (짙은 얼룩)
+    for (let i = 0; i < 90; i++) {
+      const cx = rnd() * w, cy = rnd() * h, r = 20 + rnd() * 70;
+      for (let k = 0; k < r * 6; k++) {
+        const a = rnd() * TAU, d = Math.sqrt(rnd()) * r;
+        dot(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.6, rnd() < 0.6 ? PAL.paper3 : rnd() < 0.5 ? PAL.paper4 : '#6f7a62');
+      }
+    }
+    // 박석 마당: 금 가고 빠진 돌판
+    const yard = {x0: 500, y0: 330, x1: 1420, y1: 820};
+    // 돌판은 바탕과 비슷한 톤으로 낮게: 요괴가 묻히지 않게 이음매만 살짝 보임
+    const slab = (x, y, sw, sh) => {
+      g.fillStyle = '#7d7462'; g.fillRect(x, y, sw, sh);
+      g.fillStyle = rnd() < 0.5 ? PAL.paper2 : '#9a8f79'; g.fillRect(x + 1, y + 1, sw - 2, sh - 2);
+      g.fillStyle = PAL.paperHi; g.fillRect(x + 1, y + 1, Math.round((sw - 3) * rnd()), 1);
+      if (rnd() < 0.2) {                            // 금
+        let cx = x + 3 + rnd() * (sw - 6), cy = y + 1;
+        g.fillStyle = PAL.paper4;
+        while (cy < y + sh - 1) { g.fillRect(cx | 0, cy | 0, 1, 1); cy += 1; cx += rnd() < 0.5 ? -1 : 1; cx = clamp(cx, x + 1, x + sw - 2); }
+      }
+      if (rnd() < 0.3) for (let k = 0; k < 5; k++) dot(x + rnd() * sw, y + sh - 1 - rnd() * 3, '#6f7a62');   // 틈새 이끼
+    };
+    for (let y = yard.y0; y < yard.y1; y += 21) {
+      const off = ((y - yard.y0) / 21) % 2 ? 16 : 0;
+      for (let x = yard.x0 - off; x < yard.x1; x += 32) {
+        const edge = Math.min(x - yard.x0, yard.x1 - x, y - yard.y0, yard.y1 - y);
+        if (edge < 50 && rnd() < 0.5) continue;     // 가장자리는 듬성듬성 빠짐
+        if (rnd() < 0.08) continue;                  // 빠진 돌
+        slab(x, y, 31, 20);
+      }
+    }
+    // 마당으로 오르는 돌길 (아래쪽)
+    for (let y = yard.y1; y < h; y += 21) for (let x = 912; x < 1010; x += 32) if (rnd() < 0.8) slab(x + ((y / 21) % 2 ? 16 : 0), y, 31, 20);
+    // 법당 터: 위쪽 기단과 주춧돌만 남음
+    g.fillStyle = PAL.ink2; g.fillRect(700, 150, 520, 120);
+    g.fillStyle = PAL.A; g.fillRect(702, 152, 516, 116);
+    g.fillStyle = PAL.a; for (let x = 702; x < 1218; x += 2) g.fillRect(x, 266, 1, 2);
+    for (let k = 0; k < 3; k++) { g.fillStyle = PAL.ink2; g.fillRect(900 + k * 4, 270 + k * 18, 120 - k * 8, 16); g.fillStyle = PAL.C; g.fillRect(901 + k * 4, 271 + k * 18, 118 - k * 8, 14); }   // 돌계단
+    for (let x = 740; x <= 1180; x += 88) for (const y of [180, 236]) {       // 주춧돌
+      g.fillStyle = PAL.ink; g.fillRect(x - 7, y - 5, 14, 11);
+      g.fillStyle = PAL.c; g.fillRect(x - 6, y - 4, 12, 9); g.fillStyle = PAL.C; g.fillRect(x - 6, y + 2, 12, 3);
+      if (rnd() < 0.4) { g.fillStyle = PAL.Z; g.fillRect(x - 4, y - 18, 8, 14); g.fillStyle = PAL.M; g.fillRect(x - 3, y - 17, 6, 12); }   // 부러진 기둥
+    }
+    // 무너진 석탑 (마당 가운데)
+    const pagoda = (x, y) => {
+      for (let k = 0; k < 3; k++) {
+        const s = 46 - k * 12, yy = y - k * 14;
+        g.fillStyle = PAL.ink; g.fillRect(x - s / 2 - 1, yy - 7, s + 2, 12);
+        g.fillStyle = PAL.c; g.fillRect(x - s / 2, yy - 6, s, 4);
+        g.fillStyle = PAL.C; g.fillRect(x - s / 2, yy - 2, s, 6);
+        g.fillStyle = PAL.ink2; g.fillRect(x - s / 2 + 3, yy, s - 6, 1);
+      }
+      for (let k = 0; k < 8; k++) stone(x + 30 + rnd() * 30, y + rnd() * 20 - 10, 3 + (rnd() * 4 | 0));   // 떨어진 탑돌
+    };
+    pagoda(960, 560);
+    // 깨진 기와 조각
+    for (let i = 0; i < 140; i++) {
+      const x = rnd() * w | 0, y = rnd() * h | 0, len = 4 + (rnd() * 4 | 0);
+      g.fillStyle = PAL.ink; g.fillRect(x - 1, y - 1, len + 2, 4);
+      g.fillStyle = PAL.ink3; g.fillRect(x, y, len, 2); g.fillStyle = PAL.ink2; g.fillRect(x, y + 1, len, 1);
+    }
+    for (let i = 0; i < 200; i++) stone(rnd() * w, rnd() * h, 1 + (rnd() * 3 | 0));
+    // 웃자란 풀
+    for (let i = 0; i < 1300; i++) {
+      const x = rnd() * w | 0, y = rnd() * h | 0;
+      if (x > yard.x0 + 40 && x < yard.x1 - 40 && y > yard.y0 + 30 && y < yard.y1 - 30 && rnd() < 0.85) continue;
+      g.fillStyle = rnd() < 0.5 ? '#4b5545' : PAL.inkWash;
+      g.fillRect(x, y, 1, 3); g.fillRect(x - 1, y - 1, 1, 2); g.fillRect(x + 2, y - 2, 1, 3);
+    }
+    for (let i = 0; i < 70; i++) dot(rnd() * w, rnd() * h, rnd() < 0.5 ? PAL.red2 : PAL.M, 2);
+    // 무너진 흙담 + 기와 지붕 (가장자리)
+    const wall = (x, y, horizontal, len) => {
+      for (let i = 0; i < len; i += 10) {
+        if (rnd() < 0.12) continue;                  // 무너진 틈
+        const px = horizontal ? x + i : x, py = horizontal ? y : y + i;
+        g.fillStyle = PAL.ink; g.fillRect(px, py, horizontal ? 11 : 16, horizontal ? 16 : 11);
+        g.fillStyle = PAL.A; g.fillRect(px + 1, py + 1, horizontal ? 9 : 14, horizontal ? 14 : 9);
+        g.fillStyle = PAL.ink2; g.fillRect(px + 1, py + 1, horizontal ? 9 : 4, horizontal ? 4 : 9);   // 기와
+        if (rnd() < 0.3) stone(px + rnd() * 8, py + rnd() * 8, 2 + (rnd() * 3 | 0));
+      }
+    };
+    wall(0, 2, true, w); wall(0, h - 18, true, w); wall(2, 0, false, h); wall(w - 18, 0, false, h);
+
+    // 밤: 보랏빛으로 짙게 눌러 줌
+    g.fillStyle = 'rgba(34,22,52,0.34)'; g.fillRect(0, 0, w, h);
+
+    // 석등: 희미한 빛
+    const lantern = (x, y) => {
+      glow(g, rnd, dot, x, y - 4, 22, 160, PAL.gold, PAL.A);
+      g.fillStyle = PAL.ink; g.fillRect(x - 5, y - 12, 11, 18);
+      g.fillStyle = PAL.c; g.fillRect(x - 4, y - 11, 9, 3); g.fillRect(x - 3, y - 2, 7, 7);
+      g.fillStyle = PAL.gold; g.fillRect(x - 2, y - 7, 5, 4);
+      g.fillStyle = PAL.C; g.fillRect(x - 4, y + 4, 9, 2);
+    };
+    for (const [x, y] of [[520, 360], [1400, 360], [520, 800], [1400, 800], [960, 420], [300, 200], [1650, 900], [250, 900], [1700, 220]]) lantern(x, y);
+    // 꺼진 촛대 자리의 붉은 부적 조각 (스승의 흔적)
+    for (const [x, y] of [[760, 300], [1180, 640], [640, 720], [1300, 420]]) {
+      g.fillStyle = PAL.ink; g.fillRect(x - 3, y - 5, 7, 11);
+      g.fillStyle = PAL.Y; g.fillRect(x - 2, y - 4, 5, 9);
+      g.fillStyle = PAL.red; g.fillRect(x - 1, y - 2, 3, 1); g.fillRect(x, y - 3, 1, 4);
+    }
+    return world;
   }
 
   // 화면 가장자리를 어둡게 (밤 분위기). 체크무늬 디더링으로 단계 표현

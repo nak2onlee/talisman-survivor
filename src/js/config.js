@@ -8,7 +8,7 @@ const W = 640, H = 360;            // 게임 화면 해상도
 const STEP = 1 / 60;               // 고정 업데이트 간격
 
 const CFG = {
-  world: {w: 1920, h: 1080},       // 1막 맵 크기 (화면 3×3장)
+  world: {w: 1920, h: 1080},       // 맵 크기 (화면 3×3장, 막마다 같음)
 
   player: {
     speed: 82,                     // 초당 픽셀
@@ -56,6 +56,11 @@ const CFG = {
     sealDmg: 9,
     sealBind: 3,                   // 봉인진 묶는 시간
     sealBossBind: 1,               // 보스는 짧게만 묶임
+    thunderDmg: 6,                 // 뇌부 (2막)
+    thunderWidth: 13,              // 일필보다 훨씬 넓은 판정
+    thunderShock: 0.35,            // 맞은 요괴가 감전돼 멈칫하는 시간
+    ropeFreeze: 3,                 // 금줄 결계 (2막): 안의 요괴를 멈추는 시간, 피해 없음
+    ropeBossFreeze: 1.5,
   },
 
   // 요괴
@@ -63,20 +68,52 @@ const CFG = {
     max: 1000,
     jabgwi: {hp: 3, hpPerMin: 0.6, speed: 25, speedPerMin: 3, r: 5, xp: 1, dmg: 1},   // 1막 동안 일필 한 번에 잡히는 체력
     giant: {hp: 45, hpPerMin: 10, speed: 15, r: 13, xp: 8, dmg: 1},
+    // 2막 요괴. hpPerMin의 "분"은 게임 전체 시간 (2막은 3분부터)
+    swarm: {hp: 2, hpPerMin: 0.5, speed: 33, speedPerMin: 1.5, r: 4, xp: 1},          // 떼거리: 작고 빠르게 뭉쳐 다님
+    charger: {hp: 6, hpPerMin: 1.5, speed: 19, r: 7, xp: 3,                            // 돌진: 웅크렸다가 빠르게 달려듦
+      range: 125, windup: 0.65, dashSpeed: 235, dashTime: 0.6, recover: 1.3},
+    spitter: {hp: 8, hpPerMin: 1.5, speed: 24, r: 6, xp: 4,                            // 먹물: 거리를 두고 먹물을 뱉음
+      keepMin: 105, keepMax: 165, fireEvery: 3.4, windup: 0.6, shotSpeed: 74},
   },
 
-  // 1막 등장 시간표 (막 시작부터의 초)
-  act1: {
-    bossAt: 150,                   // 2:30 수문장 등장
-    jabgwiRate: t => 0.8 + t * 0.018,          // 초당 잡귀 수 (0:00 0.8 → 2:30 3.5)
-    giantFirst: 40,
-    giantEvery: t => Math.max(7, 16 - t * 0.05),
-    rings: [50, 95, 132],          // 잡귀 무리가 둘러싸는 시점
-    ringCount: t => 16 + Math.floor(t / 20),
-    bossSpawnMul: 0.35,            // 보스전 동안 잡귀 등장 배율
-    restAfterBoss: 4,              // 보스 처치 후 휴식 시간
+  // 먹물 탄, 먹 얼룩 (밟으면 먹물이 빠져나감)
+  hazard: {
+    shotR: 4, shotLife: 4.5,
+    shotStain: {r: 10, life: 3.5},  // 먹물 탄이 땅에 떨어진 자리
+    drain: 26,                     // 얼룩 위에 있으면 초당 빠져나가는 먹물
+    maxStains: 40,
   },
 
+  // 막별 등장 시간표 (t = 막 시작부터의 초). start: 이 막이 게임 전체에서 시작하는 시각
+  acts: {
+    1: {
+      start: 0,
+      bossAt: 150,                   // 2:30 수문장 등장
+      jabgwiRate: t => 0.8 + t * 0.018,          // 초당 잡귀 수 (0:00 0.8 → 2:30 3.5)
+      giantFirst: 40,
+      giantEvery: t => Math.max(7, 16 - t * 0.05),
+      rings: [50, 95, 132],          // 잡귀 무리가 둘러싸는 시점
+      ringCount: t => 16 + Math.floor(t / 20),
+      bossSpawnMul: 0.35,            // 보스전 동안 잡귀 등장 배율
+      restAfterBoss: 4,              // 보스 처치 후 휴식 시간
+    },
+    2: {
+      start: 180,
+      bossAt: 200,                   // 막 시작 3:20 후 (전체 6:20) 스승의 그림자
+      jabgwiRate: t => 0.6 + t * 0.006,         // 새 요괴가 섞이므로 잡귀는 1막 끝보다 적게
+      giantFirst: 25,
+      giantEvery: t => Math.max(10, 16 - t * 0.03),
+      rings: [70, 150],
+      ringCount: t => 14 + Math.floor(t / 30),
+      swarmFirst: 8, swarmEvery: t => Math.max(8, 14 - t * 0.03), swarmSize: t => 8 + Math.floor(t / 30),
+      chargerFirst: 25, chargerEvery: t => Math.max(5, 10 - t * 0.025),
+      spitterFirst: 45, spitterEvery: t => Math.max(8, 14 - t * 0.03), spitterMax: 5,
+      bossSpawnMul: 0.35,
+      restAfterBoss: 4,
+    },
+  },
+
+  // 1막 보스 돌탈 수문장
   boss: {
     hp: 260,
     speed: 20,
@@ -90,6 +127,28 @@ const CFG = {
     stunDmgMul: 1.5,               // 빈틈일 때 받는 피해 배율
     summonCount: [6, 9],
     xp: 30,
+  },
+
+  // 2막 보스 스승의 그림자: 순간이동 + 스승의 부적 흉내 (먹 얼룩을 남김)
+  shadow: {
+    hp: 480,
+    speed: 30,
+    r: 11,
+    keep: 115,                     // 주인공과 이 정도 거리를 두고 맴돎
+    patternGap: [2.6, 1.8],
+    fade: 0.55,                    // 순간이동: 사라지는 시간
+    appear: 0.35,
+    circleR: 56,                   // 흉내 낸 봉인진 반지름 (주인공이 서 있던 자리)
+    circleTime: 1.4,               // 다 그릴 때까지 — 그 전에 원 밖으로 나가면 피함
+    slashLen: 230,
+    slashAim: 0.65,                // 일필 흉내: 경고선을 보여 주는 시간
+    slashTime: 0.55,               //               선을 긋는 시간
+    hitWidth: 6,
+    stainLife: 7,
+    stun: 1.1,
+    stunInterrupted: 1.9,          // 그리는 도중 봉인진/금줄에 갇히면 붓이 끊김
+    stunDmgMul: 1.5,
+    xp: 60,
   },
 
   // 혼 구슬
@@ -126,6 +185,8 @@ const ABIL = {
   sealup:  {mul: [1, 1.25, 1.5, 1.75, 2, 2.4], scale: [1, 1.08, 1.14, 1.2, 1.26, 1.32]},
   guard:   {count: [0, 1, 2, 3, 4, 5], dmg: [0, 3, 3, 4, 4, 5], radius: [0, 26, 28, 30, 32, 34]},
   engrave: {dur: [0, 2, 2.5, 3, 3.5, 4], dps: [0, 4, 5, 6, 7, 9]},
+  chain:   {jumps: [0, 2, 3, 4, 5, 6], dmg: [0, 3, 4, 5, 6, 7], range: 72, origins: [0, 2, 2, 3, 3, 4]},   // 연쇄 뇌부
+  rope:    {dur: [0, 0.5, 1, 1.5, 2, 2.5], vuln: [0, 0.2, 0.3, 0.4, 0.5, 0.6], tassel: [0, 3, 4, 5, 6, 8]}, // 금줄 강화
 };
 
 /* 스프라이트 규격 — sprites 폴더에 PNG를 넣으면 이 규격대로 잘라 쓴다.
@@ -135,4 +196,8 @@ const SPRITE_SPECS = {
   jabgwi: {w: 12, h: 12, anims: {move: [0, 1]}, fps: {move: 4}},
   giant:  {w: 32, h: 32, anims: {move: [0, 1]}, fps: {move: 3}},
   boss:   {w: 48, h: 48, anims: {move: [0, 1], charge: [2], summon: [3]}, fps: {move: 3, charge: 1, summon: 1}},
+  swarm:   {w: 10, h: 10, anims: {move: [0, 1]}, fps: {move: 6}},
+  charger: {w: 16, h: 16, anims: {move: [0, 1], windup: [2], dash: [3]}, fps: {move: 5, windup: 1, dash: 1}},
+  spitter: {w: 14, h: 14, anims: {move: [0, 1], spit: [2]}, fps: {move: 3, spit: 1}},
+  shadow:  {w: 32, h: 40, anims: {move: [0, 1], cast: [2]}, fps: {move: 2, cast: 1}},
 };

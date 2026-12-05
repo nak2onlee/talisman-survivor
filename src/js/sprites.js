@@ -2,7 +2,7 @@
 /* =========================================================================
    sprites.js — 스프라이트
    ■ 교체 방법: sprites 폴더에 <이름>.png 를 넣으면 임시 스프라이트 대신 쓴다.
-     (hero.png, jabgwi.png, giant.png, boss.png — 규격은 config.js의 SPRITE_SPECS,
+     (hero.png, jabgwi.png, giant.png, boss.png, swarm.png, charger.png, spitter.png, shadow.png — 규격은 config.js의 SPRITE_SPECS,
       설명은 sprites/README.md). 빌드하면 PNG가 HTML 안에 들어간다.
    ■ 파일이 없으면 아래 코드로 그린 임시 스프라이트를 쓴다.
    ========================================================================= */
@@ -136,6 +136,76 @@ function bossFrame(mode, f) {
   return p.canvas();
 }
 
+// ---------- 떼거리 요괴 (10×10): 작고 까만 도깨비불, 붉은 눈
+function swarmFrame(f) {
+  const p = painter(10, 10);
+  p.ellipse(5, 5.5 + f * 0.5, 3.6, 3.4 - f * 0.4, 'Q');
+  p.set(3, 1 + f, 'Q'); p.set(6, 1 + f, 'Q');            // 작은 뿔
+  p.set(3, 5, 'O'); p.set(6, 5, 'O');
+  p.set(4, 3 + f, 'q'); p.set(5, 3 + f, 'q');
+  p.set(2 + f * 4, 8, 'Q');                               // 꼬리
+  p.outline();
+  return p.canvas();
+}
+
+// ---------- 돌진 요괴 (16×16): 엄니 달린 멧돼지 요괴
+function chargerFrame(mode, f) {
+  const p = painter(16, 16), low = mode === 'windup' ? 2 : 0, dash = mode === 'dash';
+  p.ellipse(7, 9 + low, 6, 4.2, 'F');                    // 몸통
+  p.ellipse(12, 9 + low + (dash ? 1 : 0), 3.4, 3, 'F');  // 머리
+  p.shade('F', 'M', 11 + low);
+  for (let x = 3; x < 10; x += 2) p.set(x, 5 + low, 'f'); // 갈기
+  p.set(13, 8 + low, 'O');                               // 눈
+  p.set(15, 10 + low, 'W'); p.set(15, 9 + low, 'W');     // 엄니
+  const leg = mode === 'move' ? f : 0;
+  if (!low) { p.rect(3 + leg, 13, 1, 2, 'M'); p.rect(6 - leg, 13, 1, 2, 'M'); p.rect(9 + leg, 13, 1, 2, 'M'); }
+  else { p.rect(3, 14, 2, 1, 'M'); p.rect(9, 14, 2, 1, 'M'); }
+  if (dash) { p.set(1, 7, 'f'); p.set(0, 9, 'f'); }
+  p.outline();
+  return p.canvas();
+}
+
+// ---------- 먹물 요괴 (14×14): 입이 큰 먹 항아리 두꺼비
+function spitterFrame(mode, f) {
+  const p = painter(14, 14), open = mode === 'spit';
+  p.ellipse(7, 8.5 - f * 0.5, 5.6, 4.6 + f * 0.4, 'N');
+  p.shade('N', 'n', 10);
+  p.ellipse(4.5, 4.5, 1.6, 1.6, 'N'); p.ellipse(9.5, 4.5, 1.6, 1.6, 'N');   // 눈 혹
+  p.set(4, 4, 'O'); p.set(9, 4, 'O');
+  if (open) { p.ellipse(7, 9, 3, 2, 'I'); p.set(7, 9, 'U'); }
+  else p.rect(4, 9, 6, 1, 'I');
+  p.set(5, 7, 'q'); p.set(8, 11, 'q');
+  p.outline();
+  return p.canvas();
+}
+
+// ---------- 스승의 그림자 (32×40): 갓 쓴 노인의 모습을 한 먹 그림자. 흰 수염과 붉은 눈만 또렷함
+function shadowFrame(mode, f) {
+  const p = painter(32, 40), sway = mode === 'move' ? f : 0;
+  // 도포 (아래로 갈수록 퍼지고 끝이 먹물처럼 흩어짐)
+  for (let y = 15; y < 38; y++) {
+    const half = 6 + (y - 15) * 0.32;
+    p.rect(Math.round(16 - half + sway * (y > 30 ? 1 : 0)), y, Math.round(half * 2), 1, 'Q');
+  }
+  for (let x = 6; x < 27; x += 3) p.set(x + sway, 38, 'Q');            // 흩어지는 끝자락
+  for (let y = 18; y < 36; y += 4) p.set(16, y, 'q');                  // 옷깃 선
+  p.rect(12, 17, 8, 1, 'q');
+  p.ellipse(16, 11, 5, 5.5, 'q');                                      // 얼굴 (어둡게)
+  p.rect(4, 5, 24, 1, 'I'); p.rect(6, 6, 20, 1, 'I'); p.rect(12, 1, 8, 4, 'I');   // 갓: 넓은 챙 + 낮은 대우
+  p.rect(12, 9, 2, 1, 'O'); p.rect(18, 9, 2, 1, 'O');                  // 붉은 눈
+  p.ellipse(16, 16.5, 3, 4, 'W'); p.set(16, 21, 'W'); p.set(15, 20, 'w');   // 흰 수염
+  if (mode === 'cast') {                                               // 붓을 든 팔을 치켜듦
+    p.ellipse(25, 16, 3, 5, 'Q'); p.rect(26, 6, 1, 8, 'B'); p.rect(25, 3, 3, 3, 'I'); p.set(26, 2, 'U');
+    p.ellipse(7, 24, 3, 5, 'Q');
+  } else {
+    p.ellipse(8, 24 + sway, 3, 6, 'Q'); p.ellipse(24, 24 - sway, 3, 6, 'Q');   // 소매
+    p.rect(23, 26 - sway, 1, 7, 'B');                                  // 늘어뜨린 붓
+  }
+  for (const [x, y] of [[9, 30], [22, 27], [13, 35], [20, 33]]) p.set(x, y, 'U');   // 보랏빛 먹 반짝임
+  p.outline();
+  return p.canvas();
+}
+
 // ---------- 작은 그림들
 const ICON_ROWS = {
   orb: ['.TT.', 'TWWT', 'TWTT', '.TT.'],
@@ -146,6 +216,7 @@ const ICON_ROWS = {
   heartEmpty: ['.KK.KK.', 'KDDKDDK', 'KDDDDDK', 'KDDDDDK', '.KDDDK.', '..KDK..', '...K...'],
   guard: ['KKKKK', 'KYYYK', 'KYRYK', 'KRRRK', 'KYRYK', 'KYYYK', 'KYRYK', 'KKKKK'],
   bind: ['KKKK', 'KYRK', 'KRYK', 'KYRK', 'KKKK'],
+  rope: ['KKKKKKK', 'KYyYyYK', 'KKKWKKK', '..KWK..', '..KRK..', '..KWK..', '...K...'],
   iconSlash: ['...........', '.........KK', '........KIK', '.......KIK.', '......KIK..', '.....KIK...',
     '....KIK....', '...KIK.....', '..KIK......', '.KIK.......', 'KK.........'],
   iconSeal: ['...KKKKK...', '..KRRRRRK..', '.KRR...RRK.', 'KRR.....RRK', 'KR...R...RK', 'KR..RRR..RK',
@@ -183,6 +254,8 @@ function registerSheet(name, sheet, spec) {
     sheet, spec,
     flash: tinted(sheet, '#ffffff'),           // 맞았을 때 하얗게 번쩍임
     bind: tinted(sheet, PAL.red, 0.45),        // 봉인진에 묶였을 때
+    freeze: tinted(sheet, PAL.Y, 0.5),         // 금줄 결계에 멈췄을 때 (짚 빛)
+    shock: tinted(sheet, PAL.J, 0.7),          // 뇌부에 감전됐을 때
     frames: Math.max(1, Math.floor(sheet.width / spec.w)),
   };
 }
@@ -194,6 +267,10 @@ function buildTempSprites() {
   registerSheet('jabgwi', sheetFromFrames(JABGWI.map(spriteFromRows)), SPRITE_SPECS.jabgwi);
   registerSheet('giant', sheetFromFrames([giantFrame(0), giantFrame(1)]), SPRITE_SPECS.giant);
   registerSheet('boss', sheetFromFrames([bossFrame('move', 0), bossFrame('move', 1), bossFrame('charge', 0), bossFrame('summon', 0)]), SPRITE_SPECS.boss);
+  registerSheet('swarm', sheetFromFrames([swarmFrame(0), swarmFrame(1)]), SPRITE_SPECS.swarm);
+  registerSheet('charger', sheetFromFrames([chargerFrame('move', 0), chargerFrame('move', 1), chargerFrame('windup', 0), chargerFrame('dash', 0)]), SPRITE_SPECS.charger);
+  registerSheet('spitter', sheetFromFrames([spitterFrame('move', 0), spitterFrame('move', 1), spitterFrame('spit', 0)]), SPRITE_SPECS.spitter);
+  registerSheet('shadow', sheetFromFrames([shadowFrame('move', 0), shadowFrame('move', 1), shadowFrame('cast', 0)]), SPRITE_SPECS.shadow);
   for (const k in ICON_ROWS) ICON[k] = spriteFromRows(ICON_ROWS[k]);
 }
 
@@ -224,13 +301,13 @@ function loadSpriteOverrides() {
 }
 
 /* 애니메이션 프레임 그리기. anim: 'idle', 'walk' 등, t: 경과 시간(초)
-   variant: null | 'flash' | 'bind', flip: 왼쪽을 볼 때 true. (x, y)는 발밑 중앙 */
+   variant: null | 'flash' | 'bind' | 'freeze' | 'shock', flip: 왼쪽을 볼 때 true. (x, y)는 발밑 중앙 */
 function drawSprite(g, name, anim, t, x, y, flip, variant) {
   const s = SPR[name], spec = s.spec;
   const list = spec.anims[anim] || spec.anims[Object.keys(spec.anims)[0]];
   const fps = (spec.fps && spec.fps[anim]) || 4;
   const fi = list[Math.floor(t * fps) % list.length] % s.frames;
-  const img = variant === 'flash' ? s.flash : variant === 'bind' ? s.bind : s.sheet;
+  const img = variant ? s[variant] || s.sheet : s.sheet;
   const dx = Math.round(x - spec.w / 2), dy = Math.round(y - spec.h);
   if (flip) {
     g.save(); g.translate(dx + spec.w, dy); g.scale(-1, 1);
