@@ -11,7 +11,7 @@ const TALISMAN = {
   rope:    {name: '금줄 결계', shape: '사각형', icon: 'iconSquare', act: 1, desc: '안의 요괴를 3초간 멈춤 (피해 없음). 멈춘 요괴는 25% 더 아프게 맞는다. 보스의 돌진과 부적도 끊는다'},
   seal:    {name: '봉인진', shape: '원', icon: 'iconSeal', act: 2, desc: '안에 갇힌 요괴에게 큰 피해. 넓게 둘러 한꺼번에 태운다 (묶지는 않음)'},
   thunder: {name: '뇌부', shape: '지그재그', icon: 'iconZig', act: 2, desc: '선 주변 넓게 번개 피해. 뭉쳐 다니는 떼거리 요괴를 한 번에 쓸어버린다'},
-  bomb:    {name: '폭부', shape: '삼각형', icon: 'iconTri', act: 3, desc: '안의 요괴에게 피해 + 바깥까지 폭발'},
+  bomb:    {name: '폭부', shape: '삼각형', icon: 'iconTri', act: 3, desc: '안의 요괴에게 피해 + 삼각형 바깥까지 폭발. 갑각 요괴의 껍질은 폭발로만 깨진다'},
 };
 const SHAPE_TO_TALISMAN = {slash: 'slash', zigzag: 'thunder', circle: 'seal', square: 'rope', triangle: 'bomb'};
 
@@ -41,6 +41,22 @@ const Talismans = (() => {
   const ropeVuln = i => EN.freeze[i] > 0 ? ropeVulnMul() : 1;
   function hurtEnemy(i, dmg, color = PAL.white, showNum = true) {
     if (EN.dead[i]) return false;
+    if (EN.shell[i]) {                                               // 껍질: 폭부 폭발로만 깨짐
+      if (src === 'bomb') {
+        EN.shell[i] = 0;
+        FX.text(EN.x[i], EN.y[i] - EN.r[i] - 12, '껍질 깨짐!', PAL.o, 'small', 0.8, -20);
+        FX.burst(EN.x[i], EN.y[i], 12, [PAL.C, PAL.a, PAL.o], 80, 0.5, 2, 60);
+        Sfx.thud();
+      } else {
+        if (EN.dmgT[i] <= 0) {
+          EN.dmgT[i] = 0.4;
+          FX.text(EN.x[i], EN.y[i] - EN.r[i] - 10, '튕김!', PAL.c, 'small', 0.6, -20);
+          FX.burst(EN.x[i], EN.y[i], 4, [PAL.white, PAL.C], 50, 0.25);
+          Sfx.block();
+        }
+        return false;
+      }
+    }
     if (EN.elite[i] === AFFIX.SHIELD && EN.freeze[i] <= 0) {       // 방패: 금줄에 멈추기 전엔 막힘
       if (EN.dmgT[i] <= 0) {
         EN.dmgT[i] = 0.4;
@@ -210,7 +226,8 @@ const Talismans = (() => {
       hits++;
       hurtEnemy(i, great ? EN.hp[i] * 10 + 999 : dmg, PAL.red3, !great);   // 즉시 봉인은 숫자 대신 먹으로 흩어짐
     }
-    if (Boss.hittable() && pointInPoly(Boss.b.x, Boss.b.y, poly)) { Boss.hurt(dmg * (great ? EVO.great.bossMul : 1)); hits++; }
+    if (Boss.onSeal(poly)) hits++;               // 묵귀의 핵: 거대 봉인진으로만
+    else if (Boss.hittable() && pointInPoly(Boss.b.x, Boss.b.y, poly)) { Boss.hurt(dmg * (great ? EVO.great.bossMul : 1)); hits++; }
     const lvB = Game.abil.burst || 0;             // 터지는 봉인진: 바깥 고리로 충격파
     if (lvB) {
       const W2 = ABIL.burst.width[lvB], ring = poly.concat([poly[0]]), c = centroidOf(poly), bb2 = bboxOf(poly, W2 + 20);
@@ -382,17 +399,53 @@ const Talismans = (() => {
     return hits;
   }
 
+  // ---- 폭부: 삼각형 안에 피해 → 그 자리에서 바깥으로 폭발 (갑각 요괴의 껍질을 깨는 유일한 방법)
+  function castBomb(polyRaw) {
+    src = 'bomb';
+    try { return castBombInner(polyRaw); } finally { src = null; }
+  }
+  function castBombInner(polyRaw) {
+    const T = CFG.talisman, lv = Game.abil.bomb || 0;
+    const poly = simplify(polyRaw, 3), ring = poly.concat([poly[0]]), c = centroidOf(poly);
+    const mul = ABIL.bomb.mul[lv], blast = T.bombBlast + ABIL.bomb.blast[lv];
+    const bb = bboxOf(poly, blast + 20);
+    let hits = 0;
+    for (let i = 0; i < EN.n; i++) {
+      const x = EN.x[i], y = EN.y[i];
+      if (x < bb.x0 || x > bb.x1 || y < bb.y0 || y > bb.y1 || EN.dead[i]) continue;
+      const inside = pointInPoly(x, y, poly);
+      if (!inside && distToPolyline(x, y, ring) > blast + EN.r[i]) continue;
+      hits++;
+      const dmg = (inside ? T.bombDmg + T.bombBlastDmg : T.bombBlastDmg) * mul;   // 안은 두 번 맞음 (부적 + 폭발)
+      if (!hurtEnemy(i, dmg, PAL.o)) knock(i, c.x, c.y, T.bombKnock);
+    }
+    if (Boss.hittable()) {
+      const b = Boss.b;
+      if (pointInPoly(b.x, b.y, poly) || distToPolyline(b.x, b.y, ring) < blast + b.r) { Boss.hurt((T.bombDmg + T.bombBlastDmg) * mul); hits++; }
+    }
+    Hazards.cutByPoly(poly);
+    // 연출: 삼각형이 주황으로 번쩍 → 세 겹 폭발 고리 + 불꽃
+    const R = Math.max(16, Math.sqrt(Recognizer.polyArea(poly) / Math.PI));
+    effects.push({kind: 'seal', age: 0, life: 0.6, red: renderStroke(poly, PAL.e, PAL.t, brushSize() + 1, true, PAL.e), ink: renderStroke(poly, PAL.o, PAL.e, brushSize(), true)});
+    effects.push({kind: 'greatSeal', age: 0, life: 0.5, imgs: [0.4, 0.75, 1].map(f => renderStroke(scalePoly(poly, 1 + blast * f / R), f < 1 ? PAL.o : PAL.e, PAL.t, 2, true))});
+    for (let k = 0; k < 3; k++) FX.burst(c.x, c.y, 18, [PAL.o, PAL.e, PAL.t, PAL.white], 90 + k * 60, 0.6, 2);
+    FX.alongLine(ring, 30, PAL.o, 90, 0.5);
+    FX.flash(0.2, PAL.e); FX.shake(hits >= 4 ? 7 : 4);
+    Sfx.bomb();
+    return hits;
+  }
+
   /** 획 하나 발동. res: 인식 결과, 반환: {talisman, hits} */
   function cast(res) {
     const t = resolve(res, Game.unlocked);
     if (!t) { Sfx.fizzle(); return null; }
     const pts = res.poly || res.line;
     const hits = t === 'seal' ? castSeal(res.poly) : t === 'rope' ? castRope(res.poly) : t === 'thunder' ? castThunder(res.line || res.poly)
-      : castSlash(res.line || res.poly);
+      : t === 'bomb' ? castBomb(res.poly) : castSlash(res.line || res.poly);
     // 결과 글자는 도형 위쪽 (주인공·요괴를 가리지 않게)
     const bb = bboxOf(pts), c = {x: (bb.x0 + bb.x1) / 2, y: bb.y0 - 12};
-    const name = TALISMAN[t].name, short = {seal: '봉인', rope: '결계'}[t] || name;
-    const color = {seal: PAL.red3, thunder: PAL.J, rope: PAL.Y}[t] || PAL.white;
+    const name = TALISMAN[t].name, short = {seal: '봉인', rope: '결계', bomb: '폭발'}[t] || name;
+    const color = {seal: PAL.red3, thunder: PAL.J, rope: PAL.Y, bomb: PAL.o}[t] || PAL.white;
     FX.text(c.x, c.y - 10, hits ? `${short} ×${hits}` : name, color, 'big', 1.0, -18);
     // 한 획으로 여러 마리를 맞히면 먹물 회복 → "모아서 크게 그리기" 보상
     if (hits >= CFG.ink.multiHitMin) {

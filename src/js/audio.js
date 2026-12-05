@@ -131,6 +131,10 @@ const Sfx = (() => {
     event() { if (!ok('event', 1)) return; [659, 880, 659, 988].forEach((f, i) => tone('triangle', f, f, 0.16, 0.09, i * 0.09)); },
     success() { if (!ok('success', 0.5)) return; [523, 659, 784, 1046, 1318].forEach((f, i) => tone('square', f, f, 0.14, 0.06, i * 0.06)); tone('sine', 1046, 1046, 0.6, 0.08, 0.3); },
     fail() { if (!ok('fail', 0.5)) return; [392, 330, 262].forEach((f, i) => tone('triangle', f, f, 0.2, 0.08, i * 0.12)); },
+    bomb() { if (!ok('bomb', 0.08)) return; noise('lowpass', 2500, 60, 0.7, 0.6); tone('sine', 110, 35, 0.6, 0.35); noise('bandpass', 3000, 600, 0.25, 0.25, 0, 1); },
+    roar() { if (!ok('roar', 1)) return; tone('sawtooth', 70, 40, 1.4, 0.16); tone('sawtooth', 105, 52, 1.3, 0.1, 0.05); noise('lowpass', 600, 80, 1.3, 0.4); },
+    phase() { if (!ok('phase', 1)) return; noise('lowpass', 1800, 50, 1.2, 0.55); tone('sine', 60, 30, 1.2, 0.3); [330, 262, 196].forEach((f, i) => tone('triangle', f, f, 0.4, 0.08, 0.3 + i * 0.15)); },
+    sealStep() { if (!ok('sealStep', 0.3)) return; [262, 392, 523, 784].forEach((f, i) => tone('sine', f, f, 0.8, 0.12, i * 0.08)); noise('lowpass', 600, 100, 0.4, 0.4); },
     evolve() {
       if (!ok('evolve', 1)) return;
       [392, 523, 659, 784, 1046, 1318].forEach((f, i) => tone('triangle', f, f, 0.5, 0.11, i * 0.07));

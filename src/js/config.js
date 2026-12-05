@@ -62,18 +62,24 @@ const CFG = {
     ropeFreeze: 3,                 // 금줄 결계 (1막): 안의 요괴를 멈추는 시간, 피해 없음
     ropeBossFreeze: 1.5,
     ropeVuln: 0.25,                // 금줄에 멈춘 요괴·보스가 받는 피해 +25% (금줄 강화가 더 올림)
+    bombDmg: 12,                   // 폭부 (3막): 삼각형 안 피해
+    bombBlastDmg: 9,               //             바깥으로 터지는 폭발 피해
+    bombBlast: 30,                 //             삼각형 바깥으로 폭발이 닿는 거리
+    bombKnock: 200,
   },
 
   // 요괴
   enemy: {
     max: 1000,
-    jabgwi: {hp: 3, hpPerMin: 0.6, speed: 25, speedPerMin: 3, r: 5, xp: 1, dmg: 1},   // 1막 동안 일필 한 번에 잡히는 체력
+    jabgwi: {hp: 3, hpPerMin: 0.45, speed: 25, speedPerMin: 3, r: 5, xp: 1, dmg: 1},   // 1막 동안 일필 한 번에 잡히는 체력
     giant: {hp: 45, hpPerMin: 10, speed: 15, r: 13, xp: 8, dmg: 1},
     // 2막 요괴. hpPerMin의 "분"은 게임 전체 시간 (2막은 3분부터)
-    swarm: {hp: 2, hpPerMin: 0.5, speed: 33, speedPerMin: 1.5, r: 4, xp: 1},          // 떼거리: 작고 빠르게 뭉쳐 다님
+    swarm: {hp: 2, hpPerMin: 0.4, speed: 33, speedPerMin: 1.5, r: 4, xp: 1},          // 떼거리: 작고 빠르게 뭉쳐 다님
     charger: {hp: 6, hpPerMin: 1.5, speed: 19, r: 7, xp: 3,                            // 돌진: 웅크렸다가 빠르게 달려듦
       range: 125, windup: 0.65, dashSpeed: 235, dashTime: 0.6, recover: 1.3},
     goblin: {hp: 26, speed: 70, r: 6, xp: 10},                                         // 보물 도깨비 (돌발 사건)
+    shell: {hp: 10, hpPerMin: 1, speed: 20, r: 8, xp: 5},                               //   폭부 안에 들면 한 번에 깨지고 쓰러짐                             // 갑각 요괴 (3막): 폭발로만 껍질이 깨짐
+    chunk: {hp: 70, speed: 24, r: 12, xp: 15},                                          // 묵귀의 먹 덩어리 (보스 2단계)
     spitter: {hp: 8, hpPerMin: 1.5, speed: 24, r: 6, xp: 4,                            // 먹물: 거리를 두고 먹물을 뱉음
       keepMin: 105, keepMax: 165, fireEvery: 3.4, windup: 0.6, shotSpeed: 74},
   },
@@ -112,6 +118,21 @@ const CFG = {
       spitterFirst: 45, spitterEvery: t => Math.max(8, 14 - t * 0.03), spitterMax: 5,
       bossSpawnMul: 0.35,
       restAfterBoss: 4,
+    },
+    3: {
+      start: 420,
+      bossAt: 120,                   // 막 시작 2:00 후 (전체 9:00) 묵귀 — 3단계라 오래 걸림
+      jabgwiRate: t => 0.7 + t * 0.007,
+      giantFirst: 30,
+      giantEvery: t => Math.max(13, 20 - t * 0.05),
+      rings: [55, 100],
+      ringCount: t => 14 + Math.floor(t / 25),
+      swarmFirst: 8, swarmEvery: t => Math.max(8, 13 - t * 0.04), swarmSize: t => 8 + Math.floor(t / 25),
+      chargerFirst: 20, chargerEvery: t => Math.max(6, 10 - t * 0.03),
+      spitterFirst: 30, spitterEvery: t => Math.max(10, 14 - t * 0.03), spitterMax: 4,
+      shellFirst: 8, shellEvery: t => Math.max(6, 10 - t * 0.035),
+      bossSpawnMul: 0.3,
+      restAfterBoss: 5,
     },
   },
 
@@ -153,6 +174,18 @@ const CFG = {
     xp: 60,
   },
 
+  // 3막 최종 보스 묵귀: ① 번지는 먹 → ② 갈라지는 몸 → ③ 핵 봉인
+  mukgwi: {
+    hp: 560,                       // 1단계 체력 (다 깎으면 몸이 갈라짐)
+    r: 22, speed: 14,
+    arena: {start: 330, min: 180, shrink: 55, p3: 230, drain: 40, hurtEvery: 1.4},   // 먹물 원: 시작 반지름 → 최소, 줄어드는 시간(초), 3단계 반지름
+    volley: {every: [3.2, 2.4], shots: [8, 12], speed: 70},                        // 먹물 탄 사방 발사
+    summon: {every: 11, shells: 2, swarm: 6},
+    chunks: 3,                     // 2단계: 껍질 덮인 먹 덩어리 수
+    core: {r: 13, speed: 22, seals: 3, minR: 52, stun: 1.4, volleyEvery: 3.6},       // 3단계: 거대 봉인진 3번 (반지름 minR 이상)
+    xp: 80,
+  },
+
   // 혼 구슬
   orb: {
     pickup: 44,                    // 기본 끌어당김 범위 (주인공 몸 가운데 아래쪽에서 잼)
@@ -178,14 +211,14 @@ const CFG = {
     quietBeforeBoss: 18,           // 보스 등장 직전에는 사건 없음
     parade: {count: [22, 30], speed: 55, spacing: 11, clearRatio: 0.7, bonusXp: 20},     // 요괴 행렬
     goblin: {life: 15},                                                                  // 보물 도깨비 (수치는 enemy.goblin)
-    challenge: {time: 12, need: [8, 12], pack: [16, 22], bonusXp: 25},                   // 한 획 도전 (막별 목표 수)
+    challenge: {time: 12, need: [8, 12, 14], pack: [16, 22, 26], bonusXp: 25},           // 한 획 도전 (막별 목표 수)
   },
 
   // 정예 요괴: 특성이 붙은 강한 요괴. 특정 부적이 답
   elite: {
-    first: [55, 25],               // 막별 첫 등장 (막 시작부터)
-    gap: [[38, 48], [24, 34]],     // 막별 등장 간격
-    maxAlive: [1, 2],              // 막별 동시에 살아 있는 최대 수
+    first: [55, 25, 20],           // 막별 첫 등장 (막 시작부터)
+    gap: [[38, 48], [24, 34], [22, 30]],   // 막별 등장 간격
+    maxAlive: [1, 2, 2],           // 막별 동시에 살아 있는 최대 수
     hpMul: 2.0, xp: 25, healChance: 0.6,
     hasteMul: 2.1,                 // 질주: 속도 배율
     splitCount: 3,                 // 분열: 베면 갈라지는 수
@@ -206,6 +239,7 @@ const ABIL = {
   sealup:  {mul: [1, 1.25, 1.5, 1.75, 2, 2.4], scale: [1, 1.08, 1.14, 1.2, 1.26, 1.32]},
   guard:   {count: [0, 1, 2, 3, 4, 5], dmg: [0, 3, 3, 4, 4, 5], radius: [0, 26, 28, 30, 32, 34]},
   engrave: {dur: [0, 2, 2.5, 3, 3.5, 4], dps: [0, 4, 5, 6, 7, 9]},
+  bomb:    {mul: [1, 1.25, 1.5, 1.75, 2, 2.4], blast: [0, 6, 12, 18, 24, 32]},     // 폭부 강화: 피해 배율, 폭발 거리 +
   chain:   {jumps: [0, 2, 3, 4, 5, 6], dmg: [0, 3, 4, 5, 6, 7], range: 72, origins: [0, 2, 2, 3, 3, 4]},   // 연쇄 뇌부
   rope:    {dur: [0, 0.5, 1, 1.5, 2, 2.5], vuln: [0, 0.2, 0.3, 0.4, 0.5, 0.6], tassel: [0, 3, 4, 5, 6, 8]}, // 금줄 강화
   // 부적 변형 (최대 3레벨): 숫자 대신 동작이 바뀜
@@ -236,5 +270,9 @@ const SPRITE_SPECS = {
   charger: {w: 16, h: 16, anims: {move: [0, 1], windup: [2], dash: [3]}, fps: {move: 5, windup: 1, dash: 1}},
   spitter: {w: 14, h: 14, anims: {move: [0, 1], spit: [2]}, fps: {move: 3, spit: 1}},
   goblin:  {w: 14, h: 14, anims: {move: [0, 1]}, fps: {move: 10}},
+  shell:   {w: 16, h: 16, anims: {move: [0, 1], broken: [2, 3]}, fps: {move: 3, broken: 5}},
+  chunk:   {w: 24, h: 24, anims: {move: [0, 1], broken: [2, 3]}, fps: {move: 3, broken: 4}},
+  mukgwi:  {w: 64, h: 64, anims: {move: [0, 1], cast: [2], split: [3]}, fps: {move: 2, cast: 1, split: 1}},
+  core:    {w: 24, h: 24, anims: {move: [0, 1]}, fps: {move: 4}},
   shadow:  {w: 32, h: 40, anims: {move: [0, 1], cast: [2]}, fps: {move: 2, cast: 1}},
 };

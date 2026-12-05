@@ -10,7 +10,7 @@
 const Events = (() => {
   let next = 0, cur = null, last = null, seq = 0, eliteNext = 0;
   let treasures = [];
-  const actIdx = () => Math.min(Game.act, 2) - 1;
+  const actIdx = () => Math.min(Game.act, 3) - 1;
   const KINDS = ['parade', 'goblin', 'challenge'];
 
   function reset() {
@@ -149,7 +149,7 @@ const Events = (() => {
   function spawnElite(G) {
     if (EN.countElite() >= CFG.elite.maxAlive[actIdx()]) return;
     const type = G.act >= 2 ? pick([ETYPE.GIANT, ETYPE.CHARGER, ETYPE.SPITTER]) : ETYPE.GIANT;
-    const affixes = type === ETYPE.SPITTER ? [AFFIX.SHIELD, AFFIX.SPLIT] : [AFFIX.SHIELD, AFFIX.SPLIT, AFFIX.HASTE];
+    const affixes = type === ETYPE.SPITTER || type === ETYPE.CHARGER ? [AFFIX.SHIELD, AFFIX.SPLIT] : [AFFIX.SHIELD, AFFIX.SPLIT, AFFIX.HASTE];   // 돌진·먹물 요괴는 질주 없음
     const affix = pick(affixes), p = G.offscreenPos(30);
     const i = G.spawnEnemy(type, p.x, p.y);
     if (i < 0) return;

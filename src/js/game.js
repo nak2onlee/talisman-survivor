@@ -18,8 +18,15 @@ const ACTS = {
     clear: '사찰에 드리운 그림자를 걷어냈다',
     hints: ['떼거리 요괴는 뇌부로 · 웅크린 돌진 요괴는 금줄로 세워라 · 먹물 요괴의 탄은 선으로 지울 수 있다',
       '바닥의 먹 얼룩을 밟으면 먹물이 빠져나간다 · 금줄로 세운 무리를 봉인진으로 태우면 더 아프다']},
+  3: {name: '3막', place: '묵귀의 골짜기', unlocked: ['slash', 'rope', 'seal', 'thunder', 'bomb'], newTalismans: ['bomb'],
+    ring: ['요괴 무리가 둘러싼다!', '봉인진으로 태우거나 폭부로 터뜨려라'],
+    boss: ['묵귀', '먹물이 번져 온다. 가운데에서 버텨라'],
+    defeat: ['묵귀가 흩어졌다', '먹구름이 걷히고 새벽이 밝아온다'],
+    clear: '묵귀를 물리치고 마을을 지켜냈다',
+    hints: ['갑각 요괴의 껍질은 폭부의 폭발로만 깨진다 · 깨진 뒤에는 무엇으로든 쓰러뜨릴 수 있다',
+      '지금까지 익힌 부적을 모두 쓸 수 있다 · 묵귀를 쓰러뜨리면 끝난다']},
 };
-const LAST_ACT = 2;          // 지금 만들어진 마지막 막
+const LAST_ACT = 3;          // 지금 만들어진 마지막 막
 
 const Game = {
   state: 'title',
@@ -99,6 +106,7 @@ const Game = {
     const A = this.actCfg();
     this.spawnAcc = 0; this.nextGiant = A.giantFirst; this.ringsDone = 0;
     this.nextSwarm = A.swarmFirst ?? Infinity; this.nextCharger = A.chargerFirst ?? Infinity; this.nextSpitter = A.spitterFirst ?? Infinity;
+    this.nextShell = A.shellFirst ?? Infinity;
     this.stats = {casts: {}, startKills: this.kills};
     this.banner = null; this.lastRec = null;
   },
@@ -121,7 +129,7 @@ const Game = {
   skipTo(n) {
     for (let a = 1; a < n; a++) {
       this.act = a; this.unlocked = ACTS[a].unlocked.slice();
-      const lv = a === 1 ? 12 : 20;
+      const lv = a === 1 ? 12 : a === 2 ? 20 : 26;
       while (this.level < lv) { this.level++; Upgrades.apply(this, pick(Upgrades.roll(this, this.unlocked))); }
       this.kills += a * 400;
     }
@@ -159,6 +167,7 @@ const Game = {
       this.nextGiant = t + A.giantEvery(t);
     }
     // 2막: 떼거리 요괴는 한 덩어리로 몰려옴 → 뇌부 한 획으로 쓸어버릴 기회
+    if (this.bossSpawned && this.act >= 3) return;   // 묵귀전: 보스가 직접 부르는 요괴와 잡귀만
     const mul = this.bossSpawned ? 2.2 : 1;           // 보스전 동안은 뜸하게
     if (t >= this.nextSwarm) {
       const p = this.offscreenPos(30), n = A.swarmSize(t);
@@ -168,6 +177,10 @@ const Game = {
     if (t >= this.nextCharger) {
       const p = this.offscreenPos(24); this.spawnEnemy(ETYPE.CHARGER, p.x, p.y);
       this.nextCharger = t + A.chargerEvery(t) * mul;
+    }
+    if (t >= this.nextShell) {                       // 3막: 갑각 요괴
+      const p = this.offscreenPos(24); this.spawnEnemy(ETYPE.SHELL, p.x, p.y);
+      this.nextShell = t + A.shellEvery(t) * mul;
     }
     if (t >= this.nextSpitter) {
       if (EN.count(ETYPE.SPITTER) < A.spitterMax) { const p = this.offscreenPos(24); this.spawnEnemy(ETYPE.SPITTER, p.x, p.y); }
@@ -186,7 +199,7 @@ const Game = {
     if (!this.bossSpawned && t >= A.bossAt) {
       this.bossSpawned = true;
       Boss.spawn(this.act, this.player.x, this.player.y);
-      this.banner = {text: act.boss[0], sub: act.boss[1], t: 0, life: 3.2, color: this.act === 2 ? PAL.P : PAL.red3};
+      this.banner = {text: act.boss[0], sub: act.boss[1], t: 0, life: 3.2, color: this.act >= 2 ? PAL.P : PAL.red3};
     }
   },
   onBossDefeated() {
@@ -489,6 +502,7 @@ const Game = {
     Talismans.drawGuard(g, cx, cy, this.time);
     Talismans.drawEffects(g, cx, cy);
     FX.drawParticles(g, cx, cy);
+    Boss.drawOver(g, cx, cy, this.realTime);
     if (this.stroke) this.drawStroke(g, ox, oy);
     Background.drawVignette(g);
     FX.drawTexts(g, cx, cy);

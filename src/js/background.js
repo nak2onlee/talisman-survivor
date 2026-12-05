@@ -3,6 +3,7 @@
    background.js — 막별 배경
    1막 "밤의 마을 어귀": 어둡게 가라앉은 한지 위에 먹으로 그린 길·돌·풀·돌담·등불
    2막 "버려진 사찰": 금 간 박석 마당, 무너진 석탑, 흩어진 기와, 석등, 무너진 담
+   3막 "묵귀의 골짜기": 먹물이 번진 어두운 골짜기, 먹 웅덩이, 바위, 마른 나무, 붉게 갈라진 틈
    맵 전체(1920×1080)를 막마다 한 번만 그려 두고 매 프레임 필요한 부분만 복사한다.
    ========================================================================= */
 const Background = (() => {
@@ -11,7 +12,7 @@ const Background = (() => {
 
   /** act 막의 배경으로 바꿈 (처음이면 그림) */
   function build(act = 1) {
-    if (!worlds[act]) worlds[act] = act === 2 ? buildTemple() : buildVillage();
+    if (!worlds[act]) worlds[act] = act === 3 ? buildValley() : act === 2 ? buildTemple() : buildVillage();
     world = worlds[act];
     if (!vignette) vignette = buildVignette();
   }
@@ -111,6 +112,64 @@ const Background = (() => {
       g.fillStyle = PAL.gold; g.fillRect(x - 1, y - 1, 3, 3);
     };
     for (const [x, y] of [[880, 900], [1040, 900], [700, 640], [1250, 520], [960, 330], [400, 300], [1500, 820], [300, 900], [1650, 250]]) lantern(x, y);
+    return world;
+  }
+
+  // ---------- 3막: 묵귀의 골짜기 (먹물이 번져 거의 검은 땅, 붉은 틈만 희미하게 빛남)
+  function buildValley() {
+    const {w, h} = CFG.world;
+    const world = makeCanvas(w, h);
+    const g = world.getContext('2d'), rnd = seeded(20261206);
+    const dot = (x, y, c, s = 1) => { g.fillStyle = c; g.fillRect(x | 0, y | 0, s, s); };
+    const stone = stoneFn(g);
+    paperBase(g, w, h, rnd, dot);
+    // 땅 전체를 먹으로 적심
+    g.fillStyle = 'rgba(52,42,66,0.38)'; g.fillRect(0, 0, w, h);
+    // 먹 웅덩이: 번진 가장자리
+    const pool = (cx, cy, r) => {
+      for (let k = 0; k < r * r * 1.4; k++) {
+        const a = rnd() * TAU, d = Math.sqrt(rnd()) * r * (0.8 + rnd() * 0.3);
+        dot(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.6, d < r * 0.7 ? PAL.ink : rnd() < 0.5 ? PAL.Q : PAL.ink2);
+      }
+      for (let k = 0; k < 6; k++) dot(cx + (rnd() - 0.5) * r * 2.4, cy + (rnd() - 0.5) * r * 1.4, PAL.Q, 2);   // 튄 방울
+      dot(cx - r * 0.3, cy - r * 0.15, PAL.U, 2);                                                         // 번들거림
+    };
+    for (let i = 0; i < 60; i++) pool(rnd() * w, rnd() * h, 8 + rnd() * 26);
+    // 붉게 갈라진 땅 틈 (희미한 빛)
+    const crack = (x, y, len) => {
+      let a = rnd() * TAU;
+      for (let k = 0; k < len; k++) {
+        a += (rnd() - 0.5) * 0.8; x += Math.cos(a) * 2; y += Math.sin(a) * 2;
+        dot(x, y, k % 5 ? PAL.red2 : PAL.red, 2);
+        if (rnd() < 0.08) crack(x, y, len * 0.3 | 0);
+      }
+    };
+    for (let i = 0; i < 26; i++) crack(rnd() * w, rnd() * h, 20 + rnd() * 30 | 0);
+    // 바위 무더기
+    for (let i = 0; i < 70; i++) {
+      const x = rnd() * w, y = rnd() * h;
+      for (let k = 0; k < 4; k++) stone(x + rnd() * 16, y + rnd() * 10, 3 + (rnd() * 6 | 0));
+    }
+    // 마른 나무 (먹 실루엣)
+    const tree = (x, y) => {
+      g.fillStyle = PAL.ink;
+      g.fillRect(x, y - 30, 3, 32);
+      const branch = (bx, by, a, L) => { for (let k = 0; k < L; k++) { bx += Math.cos(a); by += Math.sin(a); g.fillRect(bx | 0, by | 0, 2, 1); a += (rnd() - 0.5) * 0.3; if (k === (L * 0.6 | 0) && L > 6) branch(bx, by, a + (rnd() < 0.5 ? 0.7 : -0.7), L * 0.5 | 0); } };
+      for (let k = 0; k < 4; k++) branch(x + 1, y - 18 - k * 4, -Math.PI / 2 + (k % 2 ? 0.8 : -0.8) + (rnd() - 0.5) * 0.3, 10 + rnd() * 8 | 0);
+    };
+    for (let i = 0; i < 22; i++) tree(rnd() * w | 0, rnd() * h | 0);
+    // 맵 가장자리: 검은 절벽
+    for (let k = 0; k < 4; k++) {
+      for (let x = 0; x < w; x += 6) { stone(x, 2 + k * 7 + (rnd() * 3 | 0), 6 + (rnd() * 3 | 0)); stone(x, h - 12 - k * 7, 6 + (rnd() * 3 | 0)); }
+      for (let y = 0; y < h; y += 6) { stone(2 + k * 7, y, 6 + (rnd() * 3 | 0)); stone(w - 12 - k * 7, y, 6 + (rnd() * 3 | 0)); }
+    }
+    // 밤: 보랏빛 검정으로 짙게
+    g.fillStyle = 'rgba(30,22,44,0.22)'; g.fillRect(0, 0, w, h);
+    // 도깨비불 (푸른 빛) 몇 개
+    for (const [x, y] of [[420, 260], [1500, 300], [300, 820], [1600, 840], [960, 180], [960, 900]]) {
+      glow(g, rnd, dot, x, y, 18, 110, PAL.soul, PAL.soul3);
+      dot(x - 1, y - 1, PAL.white, 3);
+    }
     return world;
   }
 

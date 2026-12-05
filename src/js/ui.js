@@ -212,6 +212,11 @@ const UI = (() => {
     slash: {pts: demoLine, ghosts: [[52, 46], [95, 34], [70, 66]], sprite: 'jabgwi', done: 'flash', vanish: true, color: PAL.white},
     seal: {pts: demoCircle, ghosts: [[70, 40], [95, 52], [84, 30]], sprite: 'jabgwi', done: 'flash', vanish: true, closed: true, color: PAL.red},
     thunder: {pts: demoZig, ghosts: [[40, 40], [60, 52], [86, 44], [110, 50], [132, 42], [74, 34]], sprite: 'swarm', done: 'shock', vanish: true, color: PAL.J},
+    bomb: {pts: (() => {                         // 삼각형
+      const v = [[86, 10], [140, 80], [32, 80], [86, 12]], out = [];
+      for (let k = 1; k < v.length; k++) for (let i = 0; i < 14; i++) out.push({x: lerp(v[k - 1][0], v[k][0], i / 14), y: lerp(v[k - 1][1], v[k][1], i / 14)});
+      return out;
+    })(), ghosts: [[86, 52], [70, 64], [106, 64], [140, 40], [30, 40]], sprite: 'shell', done: 'flash', vanish: true, closed: true, color: PAL.e, color2: PAL.o},
     rope: {pts: demoSquare, ghosts: [[66, 54], [100, 40], [84, 30]], sprite: 'jabgwi', done: 'freeze', closed: true, color: PAL.Y, color2: PAL.y},
   };
   function demoCard(g, x, y, key) {
@@ -250,8 +255,8 @@ const UI = (() => {
     drawText(g, `${ACTS[Game.act].name} · ${ACTS[Game.act].place}`, W / 2, 18, 'huge', PAL.cream, 'center', PAL.ink);
     drawText(g, '새 부적을 익혔다', W / 2, 54, 'body', PAL.red3, 'center', PAL.ink);
     const act = ACTS[Game.act], keys = act.newTalismans;
-    demoCard(g, W / 2 - 200, 76, keys[0]);
-    demoCard(g, W / 2 + 10, 76, keys[1]);
+    if (keys.length === 1) demoCard(g, W / 2 - 95, 76, keys[0]);        // 새 부적이 하나면 가운데에
+    else { demoCard(g, W / 2 - 200, 76, keys[0]); demoCard(g, W / 2 + 10, 76, keys[1]); }
     const lines = Game.act === 1 ? ['WASD 이동 · 마우스 왼쪽 버튼을 누른 채 그리기 · 그리는 동안 시간이 느려진다', ...act.hints] : act.hints;
     lines.forEach((l, i) => drawText(g, l, W / 2, 274 + i * 13, 'small', PAL.cream, 'center', PAL.ink));
     drawText(g, 'ESC/스페이스바 일시정지', W / 2, 274 + lines.length * 13, 'small', PAL.cream, 'center', PAL.ink);
@@ -431,7 +436,8 @@ const UI = (() => {
     const G = Game;
     dim(g, 0.65);
     panel(g, W / 2 - 190, 24, 380, 312);
-    drawText(g, `${ACTS[G.act].name} 완료`, W / 2, 34, 'huge', PAL.red, 'center');
+    const final = G.act >= LAST_ACT;
+    drawText(g, final ? '새벽' : `${ACTS[G.act].name} 완료`, W / 2, 34, 'huge', final ? PAL.gold : PAL.red, 'center', final ? PAL.ink : null);
     drawText(g, ACTS[G.act].clear, W / 2, 70, 'body', PAL.ink2, 'center');
     // 그린 부적: 이름 대신 아이콘 + 횟수 (부적이 4개가 되면 이름으로는 줄에 다 안 들어감)
     const casts = () => {
@@ -475,7 +481,7 @@ const UI = (() => {
       drawText(g, `다음: ${ACTS[next].name} 「${ACTS[next].place}」 · 체력을 절반 회복하고 이어서 한다`, W / 2, 254, 'small', PAL.ink3, 'center');
       items = [{label: `${ACTS[next].name}으로`, action: () => G.startAct(next)}, {label: '타이틀로', action: () => G.toTitle()}];
     } else {
-      drawText(g, '3막 「묵귀의 골짜기」는 준비 중입니다', W / 2, 254, 'small', PAL.ink3, 'center');
+      drawText(g, '서연: "끝났어요, 스승님. 이제부터는… 제가 지킬게요."', W / 2, 254, 'small', PAL.red2, 'center');
       items = [{label: '처음부터 다시', action: () => G.startNewGame()}, {label: '타이틀로', action: () => G.toTitle()}];
     }
     items.forEach((it, i) => { const bi = addButton(Object.assign({x: W / 2 - 150 + i * 160, y: 276, w: 140, h: 20}, it)); drawButton(g, bi); });

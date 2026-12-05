@@ -28,7 +28,8 @@ const ABILITIES = [
     desc: lv => `뇌부에 맞은 요괴 ${ABIL.chain.origins[lv]}마리에서 번개가 갈라져 주변 요괴로 ${ABIL.chain.jumps[lv]}번 튄다`},
   {id: 'rope', name: '금줄 강화', icon: 'iconSquare', needs: 'rope',
     desc: lv => `금줄이 ${ABIL.rope.dur[lv]}초 더 멈추고, 멈춘 요괴가 받는 피해가 ${Math.round(ABIL.rope.vuln[lv] * 100)}% 더 늘어난다. 종이 술이 늘어난다`},
-  {id: 'bomb', name: '폭부 강화', icon: 'iconTri', needs: 'bomb', desc: () => '폭발 범위와 피해 증가'},
+  {id: 'bomb', name: '폭부 강화', icon: 'iconTri', needs: 'bomb',
+    desc: lv => `폭부 피해 ×${ABIL.bomb.mul[lv]}, 폭발이 ${ABIL.bomb.blast[lv] - ABIL.bomb.blast[lv - 1]}만큼 더 멀리 퍼진다`},
   // 부적 변형: 최대 3레벨, 부적의 동작 자체가 바뀜
   {id: 'echo', name: '되돌아 베기', icon: 'varEcho', needs: 'slash', max: 3, variant: true,
     desc: lv => `일필이 ${EVO_VARIANT_DELAY()}초 뒤 같은 자리를 ${ABIL.echo.count[lv]}번 더 벤다 (피해 ${Math.round(ABIL.echo.mul[lv] * 100)}%)`},

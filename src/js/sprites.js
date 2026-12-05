@@ -223,6 +223,72 @@ function goblinFrame(f) {
   return p.canvas();
 }
 
+// ---------- 갑각 요괴 (16×16): 먹빛 등껍질을 진 딱정벌레. 껍질이 깨지면 붉은 속살이 드러남
+function shellFrame(broken, f) {
+  const p = painter(16, 16);
+  p.ellipse(8, 10, 6.5, 4.5, 'G');                                   // 몸
+  for (let k = 0; k < 3; k++) { p.set(3 + k * 4 + f, 14, 'D'); p.set(4 + k * 4 - f, 14, 'D'); }   // 다리
+  p.ellipse(13, 9, 2.2, 2, 'G'); p.set(14, 8, 'O');                   // 머리, 눈
+  if (!broken) {
+    p.ellipse(7.5, 7.5 + f * 0.3, 6.5, 5, 'a');                       // 껍질
+    p.ellipse(7.5, 6.5 + f * 0.3, 5, 3.2, 'C');
+    p.rect(7, 3, 1, 7, 'a'); p.set(5, 5, 'c'); p.set(10, 5, 'c');
+  } else {
+    p.ellipse(7.5, 8, 5.5, 3.6, 'R');                                  // 드러난 속살
+    p.set(4, 6, 'a'); p.set(11, 7, 'a'); p.set(6, 9, 'r'); p.set(9, 7, 'O');
+  }
+  p.outline();
+  return p.canvas();
+}
+
+// ---------- 먹 덩어리 (24×24): 묵귀에게서 떨어져 나온, 돌 같은 먹 껍질에 싸인 덩어리
+function chunkFrame(broken, f) {
+  const p = painter(24, 24);
+  p.ellipse(12, 13 + f * 0.5, 10, 9 - f * 0.5, 'Q');
+  p.shade('Q', 'I', 17);
+  if (!broken) {
+    for (const [x, y, rx, ry] of [[7, 9, 4, 3], [16, 10, 4, 3], [11, 16, 5, 3]]) { p.ellipse(x, y, rx, ry, 'a'); p.ellipse(x, y - 1, rx - 1.5, ry - 1.5, 'C'); }
+  } else {
+    p.ellipse(12, 12, 4, 4, 'R'); p.ellipse(12, 12, 2, 2, 'O');
+  }
+  p.set(8, 12, 'O'); p.set(16, 12, 'O');
+  for (let x = 4; x < 21; x += 4) p.set(x + f, 22, 'Q');                 // 흘러내리는 먹
+  p.outline();
+  return p.canvas();
+}
+
+// ---------- 묵귀 (64×64): 먹구름 같은 몸, 뿔, 여러 개의 붉은 눈, 흘러내리는 먹
+function mukgwiFrame(mode, f) {
+  const p = painter(64, 64), bob = mode === 'move' ? f : 0;
+  p.ellipse(32, 36 + bob, 25, 22, 'Q');                                  // 몸
+  p.ellipse(32, 22 + bob, 17, 14, 'Q');                                  // 머리
+  p.shade('Q', 'I', 46 + bob);
+  for (let x = 10; x < 56; x += 5) { const L = 4 + ((x * 7) % 5); p.rect(x, 54 + bob, 2, L, 'Q'); }   // 먹이 흘러내림
+  p.rect(16, 6 + bob, 3, 8, 'I'); p.rect(45, 6 + bob, 3, 8, 'I'); p.set(15, 4 + bob, 'I'); p.set(48, 4 + bob, 'I');   // 뿔
+  const eyes = [[24, 20], [40, 20], [32, 15], [20, 27], [44, 27]];
+  for (const [x, y] of eyes) { p.ellipse(x, y + bob, 2.2, 1.6, mode === 'move' && f && (x === 32) ? 'Q' : 'O'); p.set(x, y + bob, 'W'); }
+  p.rect(22, 32 + bob, 20, 3, 'I');                                       // 입
+  for (let x = 23; x < 42; x += 3) p.set(x, 32 + bob, 'W');
+  if (mode === 'cast') { p.ellipse(6, 30, 5, 8, 'Q'); p.ellipse(58, 30, 5, 8, 'Q'); p.ellipse(32, 33, 6, 3, 'U'); }   // 팔을 벌리고 입에 먹물
+  if (mode === 'split') {                                                 // 몸이 갈라짐: 붉은 금
+    for (let y = 10; y < 56; y++) p.set(32 + Math.round(Math.sin(y / 3) * 2), y, y % 3 ? 'R' : 'O');
+    for (let x = 14; x < 50; x++) p.set(x, 38 + Math.round(Math.sin(x / 2.5)), x % 4 ? 'r' : 'R');
+  }
+  for (const [x, y] of [[14, 40], [48, 44], [30, 50], [40, 36]]) p.set(x, y + bob, 'U');
+  p.outline();
+  return p.canvas();
+}
+
+// ---------- 묵귀의 핵 (24×24): 먹 속에서 맥박치는 붉은 핵
+function coreFrame(f) {
+  const p = painter(24, 24), r = f ? 7 : 6;
+  for (let k = 0; k < 8; k++) { const a = k / 8 * TAU + f * 0.3; p.set(12 + Math.cos(a) * (r + 3), 12 + Math.sin(a) * (r + 3), 'Q'); }
+  p.ellipse(12, 12, r + 1, r + 1, 'Q');
+  p.ellipse(12, 12, r, r, 'r'); p.ellipse(12, 12, r - 2, r - 2, 'R'); p.ellipse(11, 11, 2, 2, 'O'); p.set(10, 10, 'W');
+  p.outline();
+  return p.canvas();
+}
+
 // ---------- 작은 그림들
 const ICON_ROWS = {
   orb: ['.TT.', 'TWWT', 'TWTT', '.TT.'],
@@ -289,6 +355,10 @@ function buildTempSprites() {
   registerSheet('charger', sheetFromFrames([chargerFrame('move', 0), chargerFrame('move', 1), chargerFrame('windup', 0), chargerFrame('dash', 0)]), SPRITE_SPECS.charger);
   registerSheet('spitter', sheetFromFrames([spitterFrame('move', 0), spitterFrame('move', 1), spitterFrame('spit', 0)]), SPRITE_SPECS.spitter);
   registerSheet('goblin', sheetFromFrames([goblinFrame(0), goblinFrame(1)]), SPRITE_SPECS.goblin);
+  registerSheet('shell', sheetFromFrames([shellFrame(false, 0), shellFrame(false, 1), shellFrame(true, 0), shellFrame(true, 1)]), SPRITE_SPECS.shell);
+  registerSheet('chunk', sheetFromFrames([chunkFrame(false, 0), chunkFrame(false, 1), chunkFrame(true, 0), chunkFrame(true, 1)]), SPRITE_SPECS.chunk);
+  registerSheet('mukgwi', sheetFromFrames([mukgwiFrame('move', 0), mukgwiFrame('move', 1), mukgwiFrame('cast', 0), mukgwiFrame('split', 0)]), SPRITE_SPECS.mukgwi);
+  registerSheet('core', sheetFromFrames([coreFrame(0), coreFrame(1)]), SPRITE_SPECS.core);
   registerSheet('shadow', sheetFromFrames([shadowFrame('move', 0), shadowFrame('move', 1), shadowFrame('cast', 0)]), SPRITE_SPECS.shadow);
   for (const k in ICON_ROWS) ICON[k] = spriteFromRows(ICON_ROWS[k]);
 }

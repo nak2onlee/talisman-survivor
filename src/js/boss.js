@@ -12,7 +12,7 @@
    ========================================================================= */
 const Boss = (() => {
   let cur = null;
-  const kinds = () => ({1: BossDoltal, 2: BossShadow});
+  const kinds = () => ({1: BossDoltal, 2: BossShadow, 3: BossMukgwi});
   return {
     spawn(act, px, py) { cur = kinds()[act] || BossDoltal; cur.spawn(px, py); },
     update(dt, onTouch) { if (cur) cur.update(dt, onTouch); },
@@ -20,10 +20,12 @@ const Boss = (() => {
     ropeHit(dur) { if (cur) cur.ropeHit(dur); },
     draw(g, cx, cy, t) { if (cur) cur.draw(g, cx, cy, t); },
     drawUnder(g, cx, cy, t) { if (cur && cur.drawUnder) cur.drawUnder(g, cx, cy, t); },
+    drawOver(g, cx, cy, t) { if (cur && cur.drawOver) cur.drawOver(g, cx, cy, t); },     // 묵귀의 먹물 원
+    onSeal(poly) { return !!(cur && cur.onSeal && cur.onSeal(poly)); },                    // 묵귀의 핵 봉인
     drawHud(g) { if (cur) cur.drawHud(g); },
     alive() { return !!cur && cur.alive(); },
     hittable() { return !!cur && cur.alive() && (!cur.hittable || cur.hittable()); },   // 순간이동 중엔 맞지 않음
-    clear() { BossDoltal.clear(); BossShadow.clear(); cur = null; },
+    clear() { BossDoltal.clear(); BossShadow.clear(); BossMukgwi.clear(); cur = null; },
     get b() { return cur ? cur.b : null; },
     get name() { return cur ? cur.name : ''; },
   };

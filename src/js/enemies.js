@@ -5,9 +5,10 @@
    성능을 위해 객체 대신 Float32Array 배열에 저장하고,
    공간 분할 격자로 가까운 요괴끼리만 밀어내기 검사를 한다.
    ========================================================================= */
-const ETYPE = {JABGWI: 0, GIANT: 1, SWARM: 2, CHARGER: 3, SPITTER: 4, GOBLIN: 5};
-const ETYPE_NAME = ['jabgwi', 'giant', 'swarm', 'charger', 'spitter', 'goblin'];
-const DRAW_ORDER = [ETYPE.SWARM, ETYPE.JABGWI, ETYPE.GOBLIN, ETYPE.SPITTER, ETYPE.CHARGER, ETYPE.GIANT];   // 작은 것부터 (큰 것이 위)
+const ETYPE = {JABGWI: 0, GIANT: 1, SWARM: 2, CHARGER: 3, SPITTER: 4, GOBLIN: 5, SHELL: 6, CHUNK: 7};
+const ETYPE_NAME = ['jabgwi', 'giant', 'swarm', 'charger', 'spitter', 'goblin', 'shell', 'chunk'];
+const DRAW_ORDER = [ETYPE.SWARM, ETYPE.JABGWI, ETYPE.GOBLIN, ETYPE.SPITTER, ETYPE.SHELL, ETYPE.CHARGER, ETYPE.CHUNK, ETYPE.GIANT];   // 작은 것부터 (큰 것이 위)
+const BOSS_TAG = 60000;     // 묵귀의 먹 덩어리 표시 (돌발 사건 번호와 겹치지 않게)
 // 정예 특성
 const AFFIX = {NONE: 0, SHIELD: 1, SPLIT: 2, HASTE: 3};
 const AFFIX_INFO = [null,
@@ -30,9 +31,10 @@ const EN = (() => {
     stT: F(), dirX: F(), dirY: F(), life: F(),
     type: new Uint8Array(cap), dead: new Uint8Array(cap), st: new Uint8Array(cap),
     elite: new Uint8Array(cap), mode: new Uint8Array(cap), tag: new Uint16Array(cap),   // tag: 돌발 사건 번호 (0 = 없음)
+    shell: new Uint8Array(cap),                    // 1 = 껍질 있음 (갑각 요괴, 먹 덩어리): 폭발로만 깨짐
   };
   const ARR = ['x', 'y', 'vx', 'vy', 'hp', 'maxHp', 'r', 'sp', 'flash', 'bind', 'freeze', 'shock', 'guardCd', 'ph', 'dmgT',
-    'stT', 'dirX', 'dirY', 'life', 'type', 'dead', 'st', 'elite', 'mode', 'tag'];
+    'stT', 'dirX', 'dirY', 'life', 'type', 'dead', 'st', 'elite', 'mode', 'tag', 'shell'];
 
   // ---- 공간 분할 격자
   const CELL = 32;
@@ -64,6 +66,7 @@ const EN = (() => {
     A.stT[i] = type === ETYPE.SPITTER ? rand(1, c.fireEvery) : rand(0.5, 1.5);
     A.type[i] = type; A.dead[i] = 0;
     A.elite[i] = 0; A.mode[i] = MODE.CHASE; A.tag[i] = 0; A.life[i] = 0;
+    A.shell[i] = type === ETYPE.SHELL || type === ETYPE.CHUNK ? 1 : 0;
     return i;
   }
   // 정예로 만들기: 체력 ↑, 특성
@@ -254,6 +257,7 @@ const EN = (() => {
           if (A.st[i] === CH.WINDUP && !held(i)) { anim = 'windup'; jitter = ((t * 30) | 0) % 2 ? 1 : -1; }
           else if (A.st[i] === CH.DASH && !held(i)) anim = 'dash';
         } else if (type === ETYPE.SPITTER && A.st[i] === CH.WINDUP && !held(i)) anim = 'spit';
+        else if ((type === ETYPE.SHELL || type === ETYPE.CHUNK) && !A.shell[i]) anim = 'broken';
         const variant = A.flash[i] > 0 ? 'flash' : A.shock[i] > 0 && ((t * 24) | 0) % 2 ? 'shock' : A.bind[i] > 0 ? 'bind' : A.freeze[i] > 0 ? 'freeze' : null;
         const holdT = Math.max(A.bind[i], A.freeze[i]);
         if (holdT > 0 && holdT < 0.6 && ((t * 30) | 0) % 2) jitter = 1;   // 풀려나기 직전 떨림
@@ -270,8 +274,8 @@ const EN = (() => {
         else if (A.freeze[i] > 0) g.drawImage(ICON.rope, Math.round(sx - 3), Math.round(sy - spec.h / 2 - 3 + bob));
         if (A.elite[i]) drawEliteTag(g, i, sx, sy, spec, t);
         // 체력이 많은 요괴는 체력 막대
-        if ((type === ETYPE.GIANT || type === ETYPE.CHARGER || type === ETYPE.SPITTER || type === ETYPE.GOBLIN || A.elite[i]) && A.hp[i] < A.maxHp[i]) {
-          const bw = type === ETYPE.GIANT ? 20 : 12, f = A.hp[i] / A.maxHp[i];
+        if ((type === ETYPE.GIANT || type === ETYPE.CHARGER || type === ETYPE.SPITTER || type === ETYPE.GOBLIN || type >= ETYPE.SHELL || A.elite[i]) && A.hp[i] < A.maxHp[i]) {
+          const bw = type === ETYPE.GIANT || type === ETYPE.CHUNK ? 20 : 12, f = A.hp[i] / A.maxHp[i];
           pxRect(g, sx - bw / 2 - 1, sy - spec.h / 2 - 5, bw + 2, 3, PAL.ink);
           pxRect(g, sx - bw / 2, sy - spec.h / 2 - 4, Math.max(1, bw * f), 1, PAL.red3);
         }
