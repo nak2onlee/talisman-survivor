@@ -24,7 +24,8 @@ const Orbs = (() => {
     if (comboT > 0) comboT -= dt; else combo = 0;
     for (const o of list) {
       o.t += dt;
-      const dx = p.x - o.x, dy = p.y - 6 - o.y, d = Math.hypot(dx, dy) || 1;
+      const py = p.y - (heroMid() >> 1);              // 발밑이 아니라 몸 아래쪽을 향해 (키 큰 주인공도 몸에 닿으면 줍게)
+      const dx = p.x - o.x, dy = py - o.y, d = Math.hypot(dx, dy) || 1;
       if (!o.pull && d < range && o.t > 0.25) { o.pull = true; o.pt = 0; }
       let got = false;
       if (o.pull) {
@@ -38,7 +39,7 @@ const Orbs = (() => {
         o.x += o.vx * dt; o.y += o.vy * dt;
         o.vx *= Math.pow(0.85, dt * 60); o.vy = o.vy * Math.pow(0.85, dt * 60);
       }
-      if (got || Math.hypot(p.x - o.x, p.y - 6 - o.y) < CFG.orb.collect) {
+      if (got || Math.hypot(p.x - o.x, py - o.y) < CFG.orb.collect) {
         o.gone = true;
         combo++; comboT = 0.5;
         Sfx.orb(combo);

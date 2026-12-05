@@ -1,18 +1,22 @@
 "use strict";
 /* =========================================================================
    talismans.js — 부적 발동과 연출
-   인식된 도형 → 부적: 열린 선 = 일필, 닫힌 도형 = 봉인진 (1막)
-   2막: 지그재그 = 뇌부, 사각형 = 금줄 결계 / 3막: 삼각형 = 폭부
-   해금 전인 부적은 가까운 1막 부적으로 바뀐다.
+   1막: 선 = 일필 (피해), 사각형 = 금줄 결계 (멈춤, 피해 없음)
+   2막: 원 = 봉인진 (넓은 범위 큰 피해, 묶지 않음), 지그재그 = 뇌부 / 3막: 삼각형 = 폭부
+   역할: 멈추는 것은 금줄만, 피해는 나머지. 금줄에 멈춘 요괴는 더 아프게 맞는다.
+   해금 전인 부적은 해금된 것 중 가까운 부적으로 바뀐다 (닫힌 도형 → 봉인진 또는 금줄, 열린 선 → 일필).
    ========================================================================= */
 const TALISMAN = {
   slash:   {name: '일필', shape: '직선·곡선', icon: 'iconSlash', act: 1, desc: '선에 닿은 요괴에게 피해. 거대 요괴에게 특히 잘 통한다'},
-  seal:    {name: '봉인진', shape: '원', icon: 'iconSeal', act: 1, desc: '안에 갇힌 요괴에게 큰 피해 + 3초간 묶음. 보스가 하려는 것을 끊는다'},
+  rope:    {name: '금줄 결계', shape: '사각형', icon: 'iconSquare', act: 1, desc: '안의 요괴를 3초간 멈춤 (피해 없음). 멈춘 요괴는 25% 더 아프게 맞는다. 보스의 돌진과 부적도 끊는다'},
+  seal:    {name: '봉인진', shape: '원', icon: 'iconSeal', act: 2, desc: '안에 갇힌 요괴에게 큰 피해. 넓게 둘러 한꺼번에 태운다 (묶지는 않음)'},
   thunder: {name: '뇌부', shape: '지그재그', icon: 'iconZig', act: 2, desc: '선 주변 넓게 번개 피해. 뭉쳐 다니는 떼거리 요괴를 한 번에 쓸어버린다'},
-  rope:    {name: '금줄 결계', shape: '사각형', icon: 'iconSquare', act: 2, desc: '안의 요괴를 3초간 멈춤 (피해 없음). 달려드는 돌진 요괴를 세우고, 날아오는 먹물도 막는다'},
   bomb:    {name: '폭부', shape: '삼각형', icon: 'iconTri', act: 3, desc: '안의 요괴에게 피해 + 바깥까지 폭발'},
 };
 const SHAPE_TO_TALISMAN = {slash: 'slash', zigzag: 'thunder', circle: 'seal', square: 'rope', triangle: 'bomb'};
+
+// 금줄에 멈춘 대상이 받는 피해 배율
+function ropeVulnMul() { return 1 + CFG.talisman.ropeVuln + ABIL.rope.vuln[Game.abil.rope || 0]; }
 
 const Talismans = (() => {
   let effects = [];     // 발동 순간의 연출 (짧게)
@@ -23,13 +27,14 @@ const Talismans = (() => {
     if (!res || res.type === 'none') return null;
     const t = SHAPE_TO_TALISMAN[res.type];
     if (unlocked.includes(t)) return t;
-    return res.closed ? 'seal' : 'slash';
+    if (res.closed) return ['seal', 'rope'].find(k => unlocked.includes(k)) || 'slash';
+    return 'slash';
   }
 
   // ---- 피해 처리 (모든 공격이 이 함수를 거침)
   function dmgMul() { return 1 + 0.1 * Game.util.dmg; }
-  // 금줄에 묶인 요괴는 더 아프다 (금줄 강화)
-  const ropeVuln = i => EN.freeze[i] > 0 ? 1 + ABIL.rope.vuln[Game.abil.rope || 0] : 1;
+  // 금줄에 멈춘 요괴는 더 아프다 (기본 + 금줄 강화)
+  const ropeVuln = i => EN.freeze[i] > 0 ? ropeVulnMul() : 1;
   function hurtEnemy(i, dmg, color = PAL.white) {
     if (EN.dead[i]) return false;
     dmg *= dmgMul() * ropeVuln(i);
@@ -38,7 +43,7 @@ const Talismans = (() => {
     if (EN.hp[i] <= 0) {
       EN.dead[i] = 1;
       const giant = EN.type[i] === ETYPE.GIANT, xp = EN.cfgOf(EN.type[i]).xp;
-      FX.inkScatter(EN.x[i], EN.y[i], giant ? 26 : 6 + EN.r[i], EN.bind[i] > 0);
+      FX.inkScatter(EN.x[i], EN.y[i], giant ? 26 : 6 + EN.r[i], false);
       if (giant) FX.shake(3);
       Orbs.drop(EN.x[i], EN.y[i], xp);
       if (giant && Math.random() < CFG.heal.giantChance) HealItems.drop(EN.x[i], EN.y[i]);
@@ -115,7 +120,7 @@ const Talismans = (() => {
     return hits;
   }
 
-  // ---- 봉인진: 안에 갇힌 요괴에게 큰 피해 + 3초간 묶음 (즉사 없음)
+  // ---- 봉인진: 안에 갇힌 요괴에게 큰 피해 (묶지 않음, 즉사 없음)
   function castSeal(polyRaw) {
     const lvU = Game.abil.sealup;
     const poly = simplify(ABIL.sealup.scale[lvU] !== 1 ? scalePoly(polyRaw, ABIL.sealup.scale[lvU]) : polyRaw, 3);
@@ -127,9 +132,9 @@ const Talismans = (() => {
       if (x < bb.x0 || x > bb.x1 || y < bb.y0 || y > bb.y1 || EN.dead[i]) continue;
       if (!insideSeal(i, poly)) continue;
       hits++;
-      if (!hurtEnemy(i, dmg, PAL.red3)) { EN.bind[i] = CFG.talisman.sealBind; EN.interrupt(i); }
+      hurtEnemy(i, dmg, PAL.red3);
     }
-    if (Boss.hittable() && pointInPoly(Boss.b.x, Boss.b.y, poly)) { Boss.sealHit(dmg); hits++; }
+    if (Boss.hittable() && pointInPoly(Boss.b.x, Boss.b.y, poly)) { Boss.hurt(dmg); hits++; }
     Hazards.cutByPoly(poly);
 
     const size = brushSize();

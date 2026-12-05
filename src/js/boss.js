@@ -3,12 +3,12 @@
    boss.js — 보스
    Boss: 지금 막의 보스로 연결해 주는 창구 (1막 돌탈 수문장, 2막 스승의 그림자 — boss2.js)
    모든 보스는 같은 모양을 따른다:
-     spawn, update, hurt, sealHit, ropeHit, draw, drawHud, alive, hittable, clear, b {x, y, r, hp, maxHp}
+     spawn, update, hurt, ropeHit, draw, drawHud, alive, hittable, clear, b {x, y, r, hp, maxHp}
 
    1막 보스 "돌탈 수문장"
    패턴 ① 돌진: 바닥에 붉은 경고선을 그린 뒤 그 방향으로 돌진 → 끝나면 잠깐 빈틈
-   패턴 ② 잡귀 소환: 팔을 들어 주위에 잡귀를 둥글게 부름 (봉인진으로 한꺼번에)
-   공략: 봉인진·금줄로 묶으면 돌진이 끊기고 오래 빈틈 → 일필로 벤다 (빈틈엔 피해 1.5배)
+   패턴 ② 잡귀 소환: 팔을 들어 주위에 잡귀를 둥글게 부름 (금줄로 세우고 일필로)
+   공략: 금줄로 가두면 돌진이 끊기고 오래 빈틈 → 일필로 벤다 (빈틈엔 피해 1.5배)
    ========================================================================= */
 const Boss = (() => {
   let cur = null;
@@ -17,7 +17,6 @@ const Boss = (() => {
     spawn(act, px, py) { cur = kinds()[act] || BossDoltal; cur.spawn(px, py); },
     update(dt, onTouch) { if (cur) cur.update(dt, onTouch); },
     hurt(dmg, quiet) { if (cur) cur.hurt(dmg, quiet); },
-    sealHit(dmg) { if (cur) cur.sealHit(dmg); },
     ropeHit(dur) { if (cur) cur.ropeHit(dur); },
     draw(g, cx, cy, t) { if (cur) cur.draw(g, cx, cy, t); },
     drawUnder(g, cx, cy, t) { if (cur && cur.drawUnder) cur.drawUnder(g, cx, cy, t); },
@@ -50,7 +49,7 @@ const BossDoltal = (() => {
     let y = py - H / 2 - 30, dir = 1;
     if (y < 40) { y = py + H / 2 + 30; dir = -1; }
     b = {x, y: clamp(y, 30, h - 30), enterDir: dir, r: C.r, hp: C.hp, maxHp: C.hp, state: 'enter', t: 2.2, dirX: 0, dirY: 1, left: 0,
-      flash: 0, bind: 0, next: 2, anim: 0, pattern: 0, hurtSfx: 0};
+      flash: 0, freeze: 0, next: 2, anim: 0, pattern: 0, hurtSfx: 0};
     Sfx.bossWarn();
   }
   const alive = () => !!b && b.hp > 0;
@@ -75,7 +74,7 @@ const BossDoltal = (() => {
     b.anim += dt;
     if (b.flash > 0) b.flash -= dt;
     if (b.hurtSfx > 0) b.hurtSfx -= dt;
-    if (b.bind > 0) { b.bind -= dt; touch(onTouch); return; }       // 봉인진에 묶임
+    if (b.freeze > 0) { b.freeze -= dt; touch(onTouch); return; }   // 금줄에 갇힘
     const half = b.hp < b.maxHp / 2;
     switch (b.state) {
       case 'enter': {                       // 천천히 걸어 들어옴
@@ -134,30 +133,18 @@ const BossDoltal = (() => {
   }
   function touch(onTouch) {
     const P = Game.player, d = Math.hypot(P.x - b.x, P.y - 4 - b.y);
-    if (d < b.r + CFG.player.radius && b.bind <= 0) onTouch(b);
+    if (d < b.r + CFG.player.radius && b.freeze <= 0) onTouch(b);
   }
 
   // 피해. quiet = 지속 피해 (숫자를 작게, 소리 생략)
   function hurt(dmg, quiet) {
     if (!alive()) return;
-    const stunned = b.state === 'stun' || b.bind > 0;
-    dmg *= (stunned ? CFG.boss.stunDmgMul : 1) * (1 + 0.1 * Game.util.dmg);
+    const stunned = b.state === 'stun' || b.freeze > 0;
+    dmg *= (stunned ? CFG.boss.stunDmgMul : 1) * (1 + 0.1 * Game.util.dmg) * (b.freeze > 0 ? ropeVulnMul() : 1);
     b.hp -= dmg; b.flash = 0.1;
     FX.damage(b.x + rand(-8, 8), b.y - b.r - 6, dmg, stunned ? PAL.gold : PAL.white);
     if (!quiet && b.hurtSfx <= 0) { Sfx.hit(); b.hurtSfx = 0.08; }
     if (b.hp <= 0) die();
-  }
-  // 봉인진에 갇힘: 짧게 묶이고, 돌진 중이면 돌진이 끊겨 오래 빈틈
-  function sealHit(dmg) {
-    const interrupt = b.state === 'tele' || b.state === 'charge';
-    hurt(dmg);
-    if (!alive()) return;
-    if (interrupt) {
-      b.state = 'stun'; b.t = CFG.boss.stunInterrupted;
-      FX.text(b.x, b.y - b.r - 18, '돌진 차단!', PAL.red3, 'bold', 1.2, -16);
-      FX.shake(4);
-    }
-    b.bind = Math.max(b.bind, CFG.talisman.sealBossBind);
   }
   // 금줄에 갇힘: 피해는 없지만 돌진을 끊고 더 오래 묶임
   function ropeHit(dur) {
@@ -167,7 +154,7 @@ const BossDoltal = (() => {
       FX.text(b.x, b.y - b.r - 18, '돌진 차단!', PAL.Y, 'bold', 1.2, -16);
       FX.shake(4);
     }
-    b.bind = Math.max(b.bind, dur);
+    b.freeze = Math.max(b.freeze, dur);
   }
   function die() {
     const x = b.x, y = b.y;
@@ -199,9 +186,9 @@ const BossDoltal = (() => {
     g.fillRect(Math.round(sx - 18), Math.round(sy + 22), 36, 4);
     const anim = b.state === 'tele' || b.state === 'charge' ? 'charge' : b.state === 'summon' ? 'summon' : 'move';
     const shakeX = b.state === 'tele' ? (((t * 40) | 0) % 2 ? 1 : -1) : 0;
-    const variant = b.flash > 0 ? 'flash' : b.bind > 0 ? 'bind' : null;
+    const variant = b.flash > 0 ? 'flash' : b.freeze > 0 ? 'freeze' : null;
     drawSprite(g, 'boss', anim, b.anim, sx + shakeX, sy + 26, Game.player.x < b.x, variant);
-    if (b.bind > 0) g.drawImage(ICON.bind, Math.round(sx - 2), Math.round(sy - 30));
+    if (b.freeze > 0) g.drawImage(ICON.rope, Math.round(sx - 3), Math.round(sy - 30));
     if (b.state === 'stun') {                // 빈틈: 머리 위에 별
       for (let k = 0; k < 3; k++) {
         const a = t * 5 + k * TAU / 3;
@@ -211,5 +198,5 @@ const BossDoltal = (() => {
   }
   // 화면 위쪽 체력 막대
   function drawHud(g) { if (b) drawBossBar(g, '돌탈 수문장', b.hp / b.maxHp); }
-  return {name: '돌탈 수문장', spawn, update, hurt, sealHit, ropeHit, draw, drawHud, alive, clear() { b = null; }, get b() { return b; }};
+  return {name: '돌탈 수문장', spawn, update, hurt, ropeHit, draw, drawHud, alive, clear() { b = null; }, get b() { return b; }};
 })();

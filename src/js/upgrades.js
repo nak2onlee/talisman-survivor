@@ -27,7 +27,7 @@ const ABILITIES = [
   {id: 'chain', name: '연쇄 뇌부', icon: 'iconZig', needs: 'thunder',
     desc: lv => `뇌부에 맞은 요괴 ${ABIL.chain.origins[lv]}마리에서 번개가 갈라져 주변 요괴로 ${ABIL.chain.jumps[lv]}번 튄다`},
   {id: 'rope', name: '금줄 강화', icon: 'iconSquare', needs: 'rope',
-    desc: lv => `금줄이 ${ABIL.rope.dur[lv]}초 더 묶고, 묶인 요괴가 받는 피해 +${Math.round(ABIL.rope.vuln[lv] * 100)}%. 종이 술이 늘어난다`},
+    desc: lv => `금줄이 ${ABIL.rope.dur[lv]}초 더 멈추고, 멈춘 요괴가 받는 피해가 ${Math.round(ABIL.rope.vuln[lv] * 100)}% 더 늘어난다. 종이 술이 늘어난다`},
   {id: 'bomb', name: '폭부 강화', icon: 'iconTri', needs: 'bomb', desc: () => '폭발 범위와 피해 증가'},
 ];
 const UTILITIES = [

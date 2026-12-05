@@ -5,7 +5,7 @@
    패턴 ① 순간이동: 먹으로 흩어졌다가 주인공 근처에 나타나, 곧바로 일필을 흉내 내 긋는다
    패턴 ② 봉인진 흉내: 주인공이 서 있던 자리에 원을 그린다 → 다 그리기 전에 밖으로 나가야 함
    흉내 낸 부적은 바닥에 먹 얼룩을 남기고, 밟으면 먹물이 빠져나간다.
-   공략: 그리는 도중 봉인진·금줄로 가두면 붓이 끊겨 오래 빈틈 (빈틈엔 피해 1.5배)
+   공략: 그리는 도중 금줄로 가두면 붓이 끊겨 오래 빈틈 (빈틈엔 피해 1.5배)
    ========================================================================= */
 const BossShadow = (() => {
   let b = null;
@@ -16,7 +16,7 @@ const BossShadow = (() => {
     let x = px, y = py - 150;
     if (y < 60) y = py + 150;
     b = {x: clamp(x, 60, w - 60), y: clamp(y, 60, h - 60), r: C().r, hp: C().hp, maxHp: C().hp,
-      state: 'appear', t: 1.6, t0: 1.6, alpha: 0, next: 1.2, anim: 0, flash: 0, bind: 0, freeze: 0, hurtSfx: 0,
+      state: 'appear', t: 1.6, t0: 1.6, alpha: 0, next: 1.2, anim: 0, flash: 0, freeze: 0, hurtSfx: 0,
       pattern: 0, orbit: Math.random() < 0.5 ? 1 : -1, after: null,
       tx: 0, ty: 0, cx: 0, cy: 0, lines: [], prog: 0};
     Sfx.bossWarn();
@@ -69,8 +69,8 @@ const BossShadow = (() => {
     b.anim += dt;
     if (b.flash > 0) b.flash -= dt;
     if (b.hurtSfx > 0) b.hurtSfx -= dt;
-    if (b.bind > 0 || b.freeze > 0) {               // 봉인진·금줄에 갇힘
-      b.bind -= dt; b.freeze -= dt;
+    if (b.freeze > 0) {                             // 금줄에 갇힘
+      b.freeze -= dt;
       touch(onTouch); return;
     }
     switch (b.state) {
@@ -165,7 +165,7 @@ const BossShadow = (() => {
     }
   }
   function touch(onTouch) {
-    if (b.alpha < 0.5 || b.bind > 0 || b.freeze > 0) return;
+    if (b.alpha < 0.5 || b.freeze > 0) return;
     const P = Game.player, d = Math.hypot(P.x - b.x, P.y - 4 - b.y);
     if (d < b.r + CFG.player.radius) onTouch(b);
   }
@@ -173,8 +173,8 @@ const BossShadow = (() => {
   // ---- 피해
   function hurt(dmg, quiet) {
     if (!hittable()) return;
-    const stunned = b.state === 'stun' || b.bind > 0 || b.freeze > 0;
-    dmg *= (stunned ? C().stunDmgMul : 1) * (1 + 0.1 * Game.util.dmg) * (b.freeze > 0 ? 1 + ABIL.rope.vuln[Game.abil.rope || 0] : 1);
+    const stunned = b.state === 'stun' || b.freeze > 0;
+    dmg *= (stunned ? C().stunDmgMul : 1) * (1 + 0.1 * Game.util.dmg) * (b.freeze > 0 ? ropeVulnMul() : 1);
     b.hp -= dmg; b.flash = 0.1;
     FX.damage(b.x + rand(-8, 8), b.y - 26, dmg, stunned ? PAL.gold : PAL.white);
     if (!quiet && b.hurtSfx <= 0) { Sfx.hit(); b.hurtSfx = 0.08; }
@@ -188,12 +188,6 @@ const BossShadow = (() => {
     FX.shake(4);
     FX.inkScatter(b.x, b.y, 20, false);
     return true;
-  }
-  function sealHit(dmg) {
-    cut(PAL.red3);
-    hurt(dmg);
-    if (!alive()) return;
-    b.bind = Math.max(b.bind, CFG.talisman.sealBossBind);
   }
   function ropeHit(dur) {
     if (!hittable()) return;
@@ -270,11 +264,10 @@ const BossShadow = (() => {
     // 반투명은 픽셀 느낌이 깨지므로, 사라지는 동안은 깜빡이는 빈도로 표현
     if (b.alpha < 1 && ((t * 30) | 0) % 3 >= Math.round(b.alpha * 3)) return;
     const anim = casting() ? 'cast' : 'move';
-    const variant = b.flash > 0 ? 'flash' : b.bind > 0 ? 'bind' : b.freeze > 0 ? 'freeze' : null;
+    const variant = b.flash > 0 ? 'flash' : b.freeze > 0 ? 'freeze' : null;
     const shakeX = b.state === 'aim' || (b.state === 'circle' && b.prog > 0.7) ? (((t * 40) | 0) % 2 ? 1 : -1) : 0;
     drawSprite(g, 'shadow', anim, b.anim, sx + shakeX, sy + 20 + hover, Game.player.x < b.x, variant);
-    if (b.bind > 0) g.drawImage(ICON.bind, Math.round(sx - 2), Math.round(sy - 27));
-    else if (b.freeze > 0) g.drawImage(ICON.rope, Math.round(sx - 3), Math.round(sy - 28));
+    if (b.freeze > 0) g.drawImage(ICON.rope, Math.round(sx - 3), Math.round(sy - 28));
     if (b.state === 'aim' || b.state === 'circle') drawText(g, '!', sx, sy - 46, 'big', PAL.red3, 'center', PAL.ink);
     if (b.state === 'stun') {
       for (let k = 0; k < 3; k++) {
@@ -285,6 +278,6 @@ const BossShadow = (() => {
   }
   function drawHud(g) { if (b) drawBossBar(g, '스승의 그림자', b.hp / b.maxHp, PAL.U, PAL.P); }
 
-  return {name: '스승의 그림자', spawn, update, hurt, sealHit, ropeHit, draw, drawUnder, drawHud, alive, hittable,
+  return {name: '스승의 그림자', spawn, update, hurt, ropeHit, draw, drawUnder, drawHud, alive, hittable,
     clear() { b = null; }, get b() { return b; }};
 })();

@@ -9,6 +9,7 @@
       ③ 누적 회전각 270° 이상 → 덜 닫혔어도 같은 방식으로 잘라서 닫음
    2) 닫힌 도형 → 64점으로 다시 뽑고, "실제로 뾰족하게 꺾인 점"만 꼭짓점으로 셈
       3개 = 삼각형, 4개 = 사각형, 그 외 = 원. (타원 양 끝처럼 완만한 곳은 꼭짓점 아님)
+      꼭짓점이 뭉개진 손그림 사각형은, 가장 꼭 맞는 회전 상자를 얼마나 채우는지(사각형 ≈ 0.95, 원 ≈ 0.79)로 가린다
    3) 열린 선 → 직선도(시작-끝 거리 ÷ 길이) > 0.85 면 베기,
       아니면 급하게 반대로 꺾인 횟수가 3번 이상일 때만 지그재그
    판정에는 마우스의 정밀 좌표(소수점)를 그대로 쓴다.
@@ -19,6 +20,7 @@ const Recognizer = (() => {
     minLen: 20, loopMinLen: 75, loopMinArea: 625,
     closeGap: 22, closeGapRatio: 0.12, closeTurnDeg: 270, headRatio: 0.35,
     cornerDeg: 60, straight: 0.85, zigzagTurns: 3, zigzagDeg: 80,
+    squareFill: 0.88, squareFillCorners: 0.84,
   };
   const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
   function pathLen(p) { let d = 0; for (let i = 1; i < p.length; i++) d += dist(p[i - 1], p[i]); return d; }
@@ -139,6 +141,19 @@ const Recognizer = (() => {
     return {idx: picked, ang};
   }
 
+  // 도형이 가장 꼭 맞는 (회전한) 상자를 얼마나 채우는지: 사각형 ≈ 0.95~1, 원·타원 ≈ 0.785, 삼각형 ≈ 0.5
+  // 모서리가 둥글거나 변이 볼록한 손그림 사각형도 높게 나와서, 꼭짓점 수만 볼 때보다 훨씬 안정적이다
+  function boxFill(ring, area) {
+    let best = Infinity;
+    for (let deg = 0; deg < 90; deg += 3) {
+      const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const p of ring) { const x = p.x * c - p.y * s, y = p.x * s + p.y * c; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      best = Math.min(best, (x1 - x0) * (y1 - y0));
+    }
+    return area / (best || 1);
+  }
+
   function classifyClosed(loop, o) {
     const ring = smoothRing(resampleClosed(loop, 64));
     const area = polyArea(ring);
@@ -146,10 +161,13 @@ const Recognizer = (() => {
     const round = 4 * Math.PI * area / (per * per || 1);
     const c = findCorners(ring, 4, o.cornerDeg, 7);
     const corners = c.idx.length;
+    const fill = boxFill(ring, area);
     let name = 'circle';
     if (corners === 3 && round < 0.8) name = 'triangle';
     else if (corners === 4 && round < 0.9) name = 'square';
-    return {name, round, corners, ring, cornerPts: c.idx.map(i => ring[i])};
+    // 꼭짓점이 뭉개져도 상자를 꽉 채우면 사각형 (모서리가 둥글거나 변이 볼록한 손그림)
+    else if (fill >= o.squareFill || (fill >= o.squareFillCorners && corners >= 3 && corners <= 5)) name = 'square';
+    return {name, round, corners, fill, ring, cornerPts: c.idx.map(i => ring[i])};
   }
 
   // 급하게 반대로 꺾인 횟수 (열린 선)
@@ -192,7 +210,7 @@ const Recognizer = (() => {
     }
     if (loop) {
       const r = classifyClosed(loop, o);
-      return {type: r.name, closed: true, closedBy, poly: loop, len, turnDeg, round: r.round, corners: r.corners,
+      return {type: r.name, closed: true, closedBy, poly: loop, len, turnDeg, round: r.round, corners: r.corners, fill: r.fill,
         ring: r.ring, cornerPts: r.cornerPts};
     }
     const straightness = dist(pts[0], pts[pts.length - 1]) / len;

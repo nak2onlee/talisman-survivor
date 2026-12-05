@@ -4,19 +4,20 @@
    화면 상태: title → intro(부적 해금 안내) → play ⇄ levelup / pause → dead / clear
    ========================================================================= */
 const ACTS = {
-  1: {name: '1막', place: '마을 어귀', unlocked: ['slash', 'seal'], newTalismans: ['slash', 'seal'],
-    ring: ['잡귀 무리가 둘러싼다!', '크게 원을 그려 한꺼번에 봉인하라'],
-    boss: ['돌탈 수문장', '봉인진으로 돌진을 끊고, 빈틈에 일필로 베어라'],
+  1: {name: '1막', place: '마을 어귀', unlocked: ['slash', 'rope'], newTalismans: ['slash', 'rope'],
+    ring: ['잡귀 무리가 둘러싼다!', '금줄로 크게 둘러 세우고 일필로 베어라'],
+    boss: ['돌탈 수문장', '금줄로 돌진을 끊고, 빈틈에 일필로 베어라'],
     defeat: ['수문장을 쓰러뜨렸다', '마을 어귀가 잠시 고요해진다'],
     clear: '마을 어귀를 지켜냈다',
-    hints: ['한 획으로 3마리 이상 맞히면 먹물이 회복된다 · 거대 요괴는 가끔 체력을 채우는 약초를 떨군다']},
-  2: {name: '2막', place: '버려진 사찰', unlocked: ['slash', 'seal', 'thunder', 'rope'], newTalismans: ['thunder', 'rope'],
-    ring: ['요괴 무리가 둘러싼다!', '봉인진으로 가두거나 뇌부로 쓸어버려라'],
+    hints: ['금줄에 멈춘 요괴는 더 아프게 맞는다 · 한 획으로 3마리 이상 맞히면 먹물이 회복된다',
+      '거대 요괴는 가끔 체력을 채우는 약초를 떨군다']},
+  2: {name: '2막', place: '버려진 사찰', unlocked: ['slash', 'rope', 'seal', 'thunder'], newTalismans: ['seal', 'thunder'],
+    ring: ['요괴 무리가 둘러싼다!', '크게 원을 그려 봉인진으로 한꺼번에 태워라'],
     boss: ['스승의 그림자', '흉내 낸 부적을 피하고, 그리는 도중 가두어 붓을 끊어라'],
     defeat: ['스승의 그림자가 흩어졌다', '마지막 먹 한 방울이 붓에 스며든다'],
     clear: '사찰에 드리운 그림자를 걷어냈다',
     hints: ['떼거리 요괴는 뇌부로 · 웅크린 돌진 요괴는 금줄로 세워라 · 먹물 요괴의 탄은 선으로 지울 수 있다',
-      '바닥의 먹 얼룩을 밟으면 먹물이 빠져나간다 · 1막 부적도 그대로 쓸 수 있다']},
+      '바닥의 먹 얼룩을 밟으면 먹물이 빠져나간다 · 금줄로 세운 무리를 봉인진으로 태우면 더 아프다']},
 };
 const LAST_ACT = 2;          // 지금 만들어진 마지막 막
 
@@ -118,7 +119,7 @@ const Game = {
   skipTo(n) {
     for (let a = 1; a < n; a++) {
       this.act = a; this.unlocked = ACTS[a].unlocked.slice();
-      const lv = a === 1 ? 7 : 12;
+      const lv = a === 1 ? 12 : 20;
       while (this.level < lv) { this.level++; Upgrades.apply(this, pick(Upgrades.roll(this, this.unlocked))); }
       this.kills += a * 400;
     }
@@ -170,7 +171,7 @@ const Game = {
       if (EN.count(ETYPE.SPITTER) < A.spitterMax) { const p = this.offscreenPos(24); this.spawnEnemy(ETYPE.SPITTER, p.x, p.y); }
       this.nextSpitter = t + A.spitterEvery(t) * mul;
     }
-    // 잡귀 무리가 둥글게 둘러쌈 → 봉인진으로 한꺼번에 잡을 기회
+    // 잡귀 무리가 둥글게 둘러쌈 → 금줄로 세우고 베거나(1막), 봉인진으로 한꺼번에 태울(2막) 기회
     if (this.ringsDone < A.rings.length && t >= A.rings[this.ringsDone]) {
       this.ringsDone++;
       const n = A.ringCount(t), R = 175, P = this.player;

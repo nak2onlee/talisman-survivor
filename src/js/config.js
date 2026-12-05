@@ -44,8 +44,10 @@ const CFG = {
     straight: 0.85,                // 직선 판정 (시작-끝 거리 ÷ 길이)
     zigzagTurns: 3,                // 급하게 반대로 꺾인 횟수
     zigzagDeg: 80,                 // "급하게 반대로" 기준 각도
+    squareFill: 0.875,             // 회전 상자를 이만큼 채우면 사각형 (원 ≈ 0.79, 사각형 ≈ 0.95)
+    squareFillCorners: 0.84,       // 꼭짓점이 3~5개 보이면 이 정도만 채워도 사각형
     // 너그러운 판정 (설정에서 켬)
-    lenient: {closeGap: 34, closeGapRatio: 0.2, closeTurnDeg: 235, cornerDeg: 68},
+    lenient: {closeGap: 34, closeGapRatio: 0.2, closeTurnDeg: 235, cornerDeg: 68, squareFill: 0.86},
   },
 
   // 부적 기본 수치
@@ -53,14 +55,13 @@ const CFG = {
     slashDmg: 4,
     slashWidth: 4,                 // 선 중심에서 판정 폭 (요괴 반지름에 더함)
     slashGiantMul: 2,              // 거대 요괴에게 일필 추가 배율
-    sealDmg: 9,
-    sealBind: 3,                   // 봉인진 묶는 시간
-    sealBossBind: 1,               // 보스는 짧게만 묶임
+    sealDmg: 11,                   // 봉인진 (2막): 안의 요괴에게 큰 피해만 (묶지 않음 — 멈추는 건 금줄의 몫)
     thunderDmg: 6,                 // 뇌부 (2막)
     thunderWidth: 13,              // 일필보다 훨씬 넓은 판정
     thunderShock: 0.35,            // 맞은 요괴가 감전돼 멈칫하는 시간
-    ropeFreeze: 3,                 // 금줄 결계 (2막): 안의 요괴를 멈추는 시간, 피해 없음
+    ropeFreeze: 3,                 // 금줄 결계 (1막): 안의 요괴를 멈추는 시간, 피해 없음
     ropeBossFreeze: 1.5,
+    ropeVuln: 0.25,                // 금줄에 멈춘 요괴·보스가 받는 피해 +25% (금줄 강화가 더 올림)
   },
 
   // 요괴
@@ -89,11 +90,11 @@ const CFG = {
     1: {
       start: 0,
       bossAt: 150,                   // 2:30 수문장 등장
-      jabgwiRate: t => 0.8 + t * 0.018,          // 초당 잡귀 수 (0:00 0.8 → 2:30 3.5)
+      jabgwiRate: t => 0.8 + t * 0.015,          // 초당 잡귀 수 (0:00 0.8 → 2:30 3.05)
       giantFirst: 40,
       giantEvery: t => Math.max(7, 16 - t * 0.05),
-      rings: [50, 95, 132],          // 잡귀 무리가 둘러싸는 시점
-      ringCount: t => 16 + Math.floor(t / 20),
+      rings: [50, 95, 132],          // 잡귀 무리가 둘러싸는 시점 (1막엔 범위 피해가 없으니 작게: 금줄로 세우고 일필로)
+      ringCount: t => 12 + Math.floor(t / 30),
       bossSpawnMul: 0.35,            // 보스전 동안 잡귀 등장 배율
       restAfterBoss: 4,              // 보스 처치 후 휴식 시간
     },
@@ -123,7 +124,7 @@ const CFG = {
     chargeSpeed: 270,
     chargeDist: 330,
     stun: 0.9,                     // 돌진 후 빈틈
-    stunInterrupted: 1.6,          // 봉인진으로 돌진을 끊었을 때
+    stunInterrupted: 1.6,          // 금줄로 돌진을 끊었을 때
     stunDmgMul: 1.5,               // 빈틈일 때 받는 피해 배율
     summonCount: [6, 9],
     xp: 30,
@@ -146,15 +147,15 @@ const CFG = {
     hitWidth: 6,
     stainLife: 7,
     stun: 1.1,
-    stunInterrupted: 1.9,          // 그리는 도중 봉인진/금줄에 갇히면 붓이 끊김
+    stunInterrupted: 1.9,          // 그리는 도중 금줄에 갇히면 붓이 끊김
     stunDmgMul: 1.5,
     xp: 60,
   },
 
   // 혼 구슬
   orb: {
-    pickup: 24,                    // 기본 끌어당김 범위
-    collect: 7,
+    pickup: 44,                    // 기본 끌어당김 범위 (주인공 몸 가운데 아래쪽에서 잼)
+    collect: 10,
     pullSpeed: 140,                // 끌려올 때 처음 속도 (초당 픽셀)
     pullAccel: 500,                // 끌려오는 동안 초당 빨라지는 정도
     pullMax: 520,                  // 최대 속도
@@ -170,8 +171,8 @@ const CFG = {
   },
 
   // 경험치 곡선: 다음 레벨까지 필요한 혼
-  // 1막(약 3분)에서 혼을 300~450개 모으면 5~6번 레벨업하도록 맞춤. 첫 레벨업은 15~20초
-  xpNeed: lv => [8, 16, 30, 50, 75, 105, 140, 180][lv - 1] || Math.round(180 + (lv - 8) * 45),
+  // 처음엔 10~20초마다, 1막 끝(혼 400~500개)에 Lv 11~13, 2막 끝에 Lv 20 안팎이 되도록 맞춤
+  xpNeed: lv => [5, 8, 12, 16, 21, 27, 34, 42, 50][lv - 1] || 50 + (lv - 9) * 9,
 };
 
 /* 능력 레벨별 수치 (0 = 능력 없음, 1~5 = 레벨) */

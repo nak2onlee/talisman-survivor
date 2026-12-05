@@ -207,9 +207,9 @@ const UI = (() => {
   })();
   const DEMOS = {
     slash: {pts: demoLine, ghosts: [[52, 46], [95, 34], [70, 66]], sprite: 'jabgwi', done: 'flash', vanish: true, color: PAL.white},
-    seal: {pts: demoCircle, ghosts: [[70, 40], [95, 52], [84, 30]], sprite: 'jabgwi', done: 'bind', closed: true, color: PAL.red},
+    seal: {pts: demoCircle, ghosts: [[70, 40], [95, 52], [84, 30]], sprite: 'jabgwi', done: 'flash', vanish: true, closed: true, color: PAL.red},
     thunder: {pts: demoZig, ghosts: [[40, 40], [60, 52], [86, 44], [110, 50], [132, 42], [74, 34]], sprite: 'swarm', done: 'shock', vanish: true, color: PAL.J},
-    rope: {pts: demoSquare, ghosts: [[70, 52], [100, 40]], sprite: 'charger', done: 'freeze', closed: true, color: PAL.Y},
+    rope: {pts: demoSquare, ghosts: [[66, 54], [100, 40], [84, 30]], sprite: 'jabgwi', done: 'freeze', closed: true, color: PAL.Y, color2: PAL.y},
   };
   function demoCard(g, x, y, key) {
     const D = DEMOS[key], pts = D.pts, closed = !!D.closed;
@@ -230,7 +230,7 @@ const UI = (() => {
     if (n > 1) {
       // 다 그리면 부적 색으로 바뀜 (닫힌 도형은 깜빡이다 바뀌고, 열린 선은 번쩍인 뒤 먹으로)
       const lit = closed ? done && !(t < 1.7 && ((t * 20) | 0) % 2) : done && t < 1.55;
-      const stamp = brushStamp(g, lit ? D.color : PAL.ink, lit ? (closed ? PAL.red2 : D.color) : PAL.ink2, 2);
+      const stamp = brushStamp(g, lit ? D.color : PAL.ink, lit ? (D.color2 || (closed ? PAL.red2 : D.color)) : PAL.ink2, 2);
       for (let i = 1; i < n; i++) plotLine(ax + pts[i - 1].x, ay + pts[i - 1].y, ax + pts[i].x, ay + pts[i].y, stamp);
     }
     if (!done) {                             // 붓 끝

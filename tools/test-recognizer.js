@@ -75,6 +75,21 @@ function polygon(n) {
     return {x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f};
   }, 1);
 }
+// 손그림 사각형: 모서리가 둥글고(cr = 반변 대비 반지름) 변이 살짝 볼록(bulge = 변 길이 대비)
+function handSquare(cr, bulge) {
+  const w = rr(50, 160), h = w * (rnd() < 0.3 ? rr(0.55, 0.8) : 1), x0 = cx(), y0 = cy(), rot = rr(-0.2, 0.2);
+  const r = cr * Math.min(w, h) / 2, pts = [];
+  const cs = [[w / 2 - r, -h / 2 + r, -Math.PI / 2], [w / 2 - r, h / 2 - r, 0], [-w / 2 + r, h / 2 - r, Math.PI / 2], [-w / 2 + r, -h / 2 + r, Math.PI]];
+  for (const [ccx, ccy, a0] of cs) for (let k = 0; k <= 6; k++) { const a = a0 + k / 6 * Math.PI / 2; pts.push({x: ccx + Math.cos(a) * r, y: ccy + Math.sin(a) * r}); }
+  const n = pts.length, start = rr(0, n), end = rr(0.97, 1.1), dir = rnd() < 0.5 ? 1 : -1, c = Math.cos(rot), sn = Math.sin(rot);
+  return humanize(t => {
+    const s = start + dir * t * end * n, i = Math.floor(s), f = s - i;
+    const a = pts[((i % n) + n) % n], b = pts[(((i + 1) % n) + n) % n];
+    const L = Math.hypot(b.x - a.x, b.y - a.y) || 1, side = L > r * 0.5 + 4 ? Math.sin(f * Math.PI) * bulge * L : 0;
+    const x = a.x + (b.x - a.x) * f + (b.y - a.y) / L * side * -dir * -1, y = a.y + (b.y - a.y) * f - (b.x - a.x) / L * side * -dir * -1;
+    return {x: x0 + x * c - y * sn, y: y0 + x * sn + y * c};
+  }, 1);
+}
 function line() {
   const x0 = rr(100, 300), y0 = rr(80, 280), a = rr(0, 6.28), L = rr(50, 260);
   return humanize(t => ({x: x0 + Math.cos(a) * L * t, y: y0 + Math.sin(a) * L * t}), 1);
@@ -101,6 +116,8 @@ const CASES = [
   ['원 (깔끔)', 'circle', () => circleLike({r: rr(35, 90), turns: rr(1.0, 1.08)})],
   ['삼각형', 'triangle', () => polygon(3)],
   ['사각형', 'square', () => polygon(4)],
+  ['사각형: 둥근 모서리', 'square', () => handSquare(rr(0.15, 0.4), 0)],
+  ['사각형: 변이 볼록', 'square', () => handSquare(rr(0.05, 0.25), rr(0.03, 0.08))],
   ['원: 끝이 안쪽으로 말림', 'circle', () => circleLike({r: rr(35, 90), turns: rr(1.0, 1.12), rEnd: rr(0.72, 0.88)})],
   ['원: 끝이 바깥으로 벌어짐', 'circle', () => circleLike({r: rr(35, 90), turns: rr(1.0, 1.12), rEnd: rr(1.12, 1.3)})],
   ['원: 80~90%만 그림', 'circle', () => circleLike({r: rr(35, 90), turns: rr(0.8, 0.9)})],
