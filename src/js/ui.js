@@ -110,6 +110,8 @@ const UI = (() => {
     pxRect(g, ix, iy, iw + 2, 5, PAL.ink);
     pxRect(g, ix + 1, iy + 1, iw, 3, PAL.paper3);
     pxRect(g, ix + 1, iy + 1, Math.round(iw * f), 3, f <= CFG.ink.lowRatio ? PAL.red : PAL.ink2);
+    // 얻은 진화
+    EVOLUTIONS.filter(e => G.evo[e.id]).forEach((e, k) => g.drawImage(abilIcon(e.icon), 6 + k * 12, 30));
     // 시간, 처치 수
     drawText(g, fmtTime(G.globalT()), W / 2, 7, 'body', PAL.cream, 'center', PAL.ink);
     drawText(g, `처치 ${G.kills}`, W - 6, 7, 'small', PAL.cream, 'right', PAL.ink);
@@ -267,19 +269,32 @@ const UI = (() => {
       const bi = addButton({x, y, w: cw, h: ch, action: () => G.choose(i)});
       const on = bi === sel;
       panel(g, x, y - (on ? 3 : 0), cw, ch);
-      const yy = y - (on ? 3 : 0);
+      const yy = y - (on ? 3 : 0), evo = c.kind === 'evo';
+      if (evo) {                                  // 진화 카드: 금빛 테두리가 반짝임
+        const glow = ((G.realTime * 6) | 0) % 2 ? PAL.gold : PAL.o;
+        pxFrame(g, x + 1, yy + 1, cw - 2, ch - 2, glow); pxFrame(g, x + 2, yy + 2, cw - 4, ch - 4, glow);
+      }
       if (on) { pxFrame(g, x - 1, yy - 1, cw + 2, ch + 2, PAL.red); pxFrame(g, x - 2, yy - 2, cw + 4, ch + 4, PAL.red); }
       const d = c.def, img = abilIcon(d.icon);
-      pxRect(g, x + cw / 2 - 16, yy + 12, 32, 32, PAL.paper);
-      pxFrame(g, x + cw / 2 - 16, yy + 12, 32, 32, PAL.ink);
+      pxRect(g, x + cw / 2 - 16, yy + 12, 32, 32, evo ? PAL.ink : PAL.paper);
+      pxFrame(g, x + cw / 2 - 16, yy + 12, 32, 32, evo ? PAL.gold : PAL.ink);
       icon2x(g, img, x + cw / 2 - img.width, yy + 28 - img.height);
       drawText(g, d.name, x + cw / 2, yy + 52, 'bold', PAL.ink, 'center');
       let sub;
-      if (c.kind === 'abil') { const lv = G.abil[d.id]; sub = lv === 0 ? '새 능력' : `Lv ${lv} → ${lv + 1}`; }
+      if (evo) sub = '진화!';
+      else if (c.kind === 'abil') { const lv = G.abil[d.id]; sub = lv === 0 ? '새 능력' : `Lv ${lv} → ${lv + 1}`; }
       else sub = '유틸리티';
-      drawText(g, sub, x + cw / 2, yy + 68, 'small', c.kind === 'abil' && G.abil[d.id] === 0 ? PAL.red : PAL.ink2, 'center');
+      drawText(g, sub, x + cw / 2, yy + 68, evo ? 'bold' : 'small', evo || (c.kind === 'abil' && G.abil[d.id] === 0) ? PAL.red : PAL.ink2, 'center');
       const lvNext = c.kind === 'abil' ? G.abil[d.id] + 1 : 1;
       paragraph(g, d.desc(lvNext), x + cw / 2, yy + 86, cw - 20, 'small', PAL.ink, 13, 'center');
+      if (evo) {                                  // 재료 두 능력
+        const [a, b] = d.needs.map(n => abilIcon(ABILITIES.find(v => v.id === n).icon));
+        g.drawImage(a, x + cw / 2 - 22 - (a.width >> 1), yy + ch - 30); drawText(g, '+', x + cw / 2 - 6, yy + ch - 31, 'small', PAL.ink2, 'center');
+        g.drawImage(b, x + cw / 2 + 10 - (b.width >> 1), yy + ch - 30);
+      } else if (c.kind === 'abil') {             // 이 능력이 진화 재료면 짝과 결과를 알려 줌
+        const e = evoFor(G, d.id);
+        if (e) drawText(g, `★ +${abilName(e.needs.find(n => n !== d.id))} → ${e.name}`, x + cw / 2, yy + ch - 38, 'small', PAL.red, 'center');
+      }
       // 레벨 점 (최대 5)
       if (c.kind === 'abil') for (let k = 0; k < ABIL_MAX; k++) pxRect(g, x + cw / 2 - 22 + k * 9, yy + ch - 22, 6, 6, k < lvNext ? (k === lvNext - 1 ? PAL.red : PAL.ink2) : PAL.paper3);
       drawText(g, `[${i + 1}]`, x + cw - 8, yy + ch - 16, 'small', PAL.ink3, 'right');
@@ -293,16 +308,17 @@ const UI = (() => {
     const G = Game, page = G.menu.page;
     if (G.menu.from === 'title') { drawTitleBg(g); } else dim(g, 0.6);
     if (page === 'main') {
-      panel(g, W / 2 - 110, 70, 220, 196);
-      drawText(g, '일시정지', W / 2, 84, 'big', PAL.ink, 'center');
+      panel(g, W / 2 - 110, 58, 220, 220);
+      drawText(g, '일시정지', W / 2, 72, 'big', PAL.ink, 'center');
       buttonList(g, [
         {label: '계속하기', action: () => G.closePause()},
         {label: '부적 안내', action: () => { G.menu.page = 'guide'; resetSel(); }},
+        {label: '진화 안내', action: () => { G.menu.page = 'evo'; resetSel(); }},
         {label: '설정', action: () => { G.menu.page = 'settings'; resetSel(); }},
         {label: '이 막 처음부터', action: () => G.restartAct()},
         {label: '타이틀로', action: () => G.toTitle()},
-      ], W / 2, 110);
-      drawText(g, 'ESC·스페이스바: 계속하기', W / 2, 244, 'small', PAL.ink3, 'center');
+      ], W / 2, 98);
+      drawText(g, 'ESC·스페이스바: 계속하기', W / 2, 258, 'small', PAL.ink3, 'center');
     } else if (page === 'guide') {
       panel(g, W / 2 - 230, 26, 460, 306);
       drawText(g, '부적 안내', W / 2, 38, 'big', PAL.ink, 'center');
@@ -322,6 +338,24 @@ const UI = (() => {
         y += 42;
       }
       buttonList(g, [{label: '뒤로', action: back}], W / 2, 300, 120);
+    } else if (page === 'evo') {
+      panel(g, W / 2 - 230, 40, 460, 270);
+      drawText(g, '진화 안내', W / 2, 52, 'big', PAL.ink, 'center');
+      drawText(g, '주 능력을 최대(Lv 5)로 올리고 짝 능력을 가지고 있으면, 다음 레벨업에 진화 카드가 나온다', W / 2, 76, 'small', PAL.ink2, 'center');
+      let y = 98;
+      for (const e of EVOLUTIONS) {
+        const [m, p] = e.needs.map(n => ABILITIES.find(a => a.id === n)), got = G.evo[e.id];
+        const known = got || G.abil[m.id] > 0 || G.abil[p.id] > 0;          // 재료를 하나라도 가져 봤으면 공개
+        pxRect(g, W / 2 - 214, y, 24, 24, got ? PAL.ink : PAL.paper); pxFrame(g, W / 2 - 214, y, 24, 24, got ? PAL.gold : PAL.ink);
+        g.drawImage(known ? abilIcon(e.icon) : ICON.iconLock, W / 2 - 207, y + 7);
+        drawText(g, known ? e.name : '???', W / 2 - 182, y, 'bold', known ? PAL.ink : PAL.ink3);
+        if (got) drawText(g, '얻음', W / 2 + 214, y + 1, 'small', PAL.red, 'right');
+        const lv = n => `Lv ${G.abil[n.id]}`;
+        drawText(g, `${m.name} 최대 (${lv(m)}) + ${p.name} (${lv(p)})`, W / 2 - 182, y + 15, 'small', known ? PAL.red2 : PAL.ink3);
+        if (known) paragraph(g, e.desc(), W / 2 - 182, y + 28, 390, 'small', PAL.ink2, 11);
+        y += 62;
+      }
+      buttonList(g, [{label: '뒤로', action: back}], W / 2, 284, 120);
     } else if (page === 'settings') {
       panel(g, W / 2 - 170, 40, 340, 270);
       drawText(g, '설정', W / 2, 52, 'big', PAL.ink, 'center');
@@ -397,13 +431,22 @@ const UI = (() => {
     panel(g, W / 2 - 190, 24, 380, 312);
     drawText(g, `${ACTS[G.act].name} 완료`, W / 2, 34, 'huge', PAL.red, 'center');
     drawText(g, ACTS[G.act].clear, W / 2, 70, 'body', PAL.ink2, 'center');
-    const casts = G.unlocked.map(k => `${TALISMAN[k].name} ${G.stats.casts[k] || 0}`).join(' · ');
+    // 그린 부적: 이름 대신 아이콘 + 횟수 (부적이 4개가 되면 이름으로는 줄에 다 안 들어감)
+    const casts = () => {
+      let x = W / 2 + 150;
+      for (const k of G.unlocked.slice().reverse()) {
+        const n = String(G.stats.casts[k] || 0), img = ICON[TALISMAN[k].icon];
+        x -= textWidth(n, 'body'); drawText(g, n, x, y, 'body', PAL.ink);
+        x -= img.width + 3; g.drawImage(img, x, y + 2);
+        x -= 12;
+      }
+    };
     const rows = [['처치 수', `${G.kills}`], ['생존 시간', fmtTime(G.globalT())], ['도달 레벨', `Lv ${G.level}`], ['점수', `${G.score}`],
       ['그린 부적', casts]];
     let y = 94;
     for (const [k, v] of rows) {
       drawText(g, k, W / 2 - 150, y, 'body', PAL.ink2);
-      drawText(g, v, W / 2 + 150, y, 'body', PAL.ink, 'right');
+      if (typeof v === 'function') v(); else drawText(g, v, W / 2 + 150, y, 'body', PAL.ink, 'right');
       pxRect(g, W / 2 - 150, y + 15, 300, 1, PAL.paper2);
       y += 19;
     }
@@ -411,6 +454,12 @@ const UI = (() => {
     let x = W / 2 - 150; y += 22;
     const owned = ABILITIES.filter(a => G.abil[a.id] > 0);
     if (!owned.length) drawText(g, '없음', x, y + 4, 'small', PAL.ink3);
+    for (const e of EVOLUTIONS.filter(v => G.evo[v.id])) {      // 진화는 금빛 칸
+      const img = abilIcon(e.icon);
+      pxRect(g, x, y, 20, 20, PAL.ink); pxFrame(g, x, y, 20, 20, PAL.gold);
+      g.drawImage(img, x + 10 - (img.width >> 1), y + 10 - (img.height >> 1));
+      x += 24;
+    }
     for (const a of owned) {
       const img = abilIcon(a.icon);
       pxRect(g, x, y, 20, 20, PAL.paper); pxFrame(g, x, y, 20, 20, PAL.ink);
@@ -456,7 +505,7 @@ const UI = (() => {
       r && r.res && r.res.round != null ? `둥근 정도 ${r.res.round.toFixed(2)} · 꼭짓점 ${r.res.corners}` : '',
       r && r.res && r.res.reversals != null ? `반대로 꺾임 ${r.res.reversals} · 직선도 ${(r.res.straightness || 0).toFixed(2)}` : '',
       r && r.res && r.res.turnDeg != null ? `누적 회전 ${Math.round(r.res.turnDeg)}° · 길이 ${Math.round(r.res.len)}` : '',
-      `기록 ${G.debugLog.length}개 · L 내보내기 · K 레벨업 · B 보스 · N 막 끝내기 · G 무적 · I 먹물`,
+      `L 내보내기 · K 레벨업 · B 보스 · N 막 끝내기 · G 무적 · I 먹물 · E 진화`,
     ].filter(Boolean);
     pxRect(g, 4, 28, 250, lines.length * 11 + 4, 'rgba(10,8,14,0.7)');
     lines.forEach((l, i) => drawText(g, l, 7, 30 + i * 11, 'small', PAL.soul));

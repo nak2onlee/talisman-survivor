@@ -127,6 +127,12 @@ const Sfx = (() => {
     appear() { if (!ok('appear', 0.2)) return; tone('sine', 150, 600, 0.3, 0.08); noise('bandpass', 400, 2400, 0.3, 0.12, 0, 2); },
     mimic() { if (!ok('mimic', 0.3)) return; tone('sawtooth', 130, 98, 0.9, 0.06); noise('bandpass', 1600, 1100, 0.8, 0.1, 0, 1); },
     mimicHit() { if (!ok('mimicHit', 0.1)) return; tone('sine', 98, 98, 0.7, 0.2); tone('sine', 139, 139, 0.6, 0.1, 0.01); noise('lowpass', 400, 90, 0.3, 0.35); },
+    evolve() {
+      if (!ok('evolve', 1)) return;
+      [392, 523, 659, 784, 1046, 1318].forEach((f, i) => tone('triangle', f, f, 0.5, 0.11, i * 0.07));
+      tone('sine', 1568, 1568, 1.2, 0.06, 0.45); noise('highpass', 5000, 9000, 0.9, 0.08, 0.4);
+      tone('sine', 98, 98, 1.0, 0.25); noise('lowpass', 500, 80, 0.5, 0.35);
+    },
     brushStart, brushSpeed, brushStop,
   };
   // getter는 Object.assign으로 합치면 값으로 굳어 버리므로 defineProperties로 붙임

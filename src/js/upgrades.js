@@ -39,11 +39,46 @@ const UTILITIES = [
 ];
 const ABIL_MAX = 5;
 
+/* 진화: needs[0] 주 능력이 최대 레벨, needs[1] 짝 능력이 EVO_RULE.partnerLv 이상이면 레벨업 때 진화 카드가 나온다 */
+const EVOLUTIONS = [
+  {id: 'fire', name: '화염 먹', icon: 'evoFire', needs: ['linger', 'thick'],
+    desc: () => `일필·뇌부의 선이 불길이 되어 ${EVO.fire.dur}초간 타오르며 닿는 요괴를 태운다`},
+  {id: 'great', name: '대봉인', icon: 'evoSeal', needs: ['sealup', 'engrave'],
+    desc: () => '봉인진 안의 일반 요괴를 즉시 봉인한다 (보스는 큰 피해)'},
+  {id: 'raijin', name: '뇌신 부적', icon: 'evoThunder', needs: ['chain', 'guard'],
+    desc: () => `주위를 도는 부적이 ${EVO.raijin.every}초마다 근처 요괴에게 번개 기둥을 떨어뜨린다`},
+];
+const abilName = id => (ABILITIES.find(a => a.id === id) || {}).name || id;
+// 이 능력이 재료인 진화 (아직 안 얻은 것)
+const evoFor = (G, id) => EVOLUTIONS.find(e => e.needs.includes(id) && !G.evo[e.id]);
+// 가진 능력이 더 자주 나오게 (빌드를 밀어주면 진화에 닿을 수 있게)
+const OWNED_WEIGHT = 3;
+const EVO_PATH_WEIGHT = 2.5;     // 짝 능력을 이미 가진 진화의 주 능력은 이만큼 더 (진화로 가는 길이 보이게)
+function cardWeight(G, a) {
+  let w = G.abil[a.id] > 0 ? OWNED_WEIGHT : 1;
+  if (EVOLUTIONS.some(e => !G.evo[e.id] && e.needs[0] === a.id && G.abil[e.needs[1]] >= EVO_RULE.partnerLv)) w *= EVO_PATH_WEIGHT;
+  return w;
+}
+function weightedPick(list, weight, n) {
+  const pool = list.slice(), out = [];
+  while (out.length < n && pool.length) {
+    const total = pool.reduce((s, x) => s + weight(x), 0);
+    let r = Math.random() * total, k = 0;
+    while (k < pool.length - 1 && (r -= weight(pool[k])) > 0) k++;
+    out.push(pool.splice(k, 1)[0]);
+  }
+  return out;
+}
+
 const Upgrades = {
-  // 선택지 3장: 올릴 수 있는 능력 중 무작위, 모자라면 유틸리티로 채움
+  // 진화할 수 있는 것 (재료 두 능력이 모두 최대)
+  readyEvos(G) { return EVOLUTIONS.filter(e => !G.evo[e.id] && G.abil[e.needs[0]] >= EVO_RULE.mainLv && G.abil[e.needs[1]] >= EVO_RULE.partnerLv); },
+  // 선택지 3장: 진화가 준비됐으면 첫 장은 진화. 나머지는 올릴 수 있는 능력 중 무작위(가진 능력은 3배 잘 나옴),
+  // 모자라면 유틸리티로 채움
   roll(G, unlocked) {
-    const abil = shuffle(ABILITIES.filter(a => (!a.needs || unlocked.includes(a.needs)) && G.abil[a.id] < ABIL_MAX));
-    const out = abil.slice(0, 3).map(a => ({kind: 'abil', def: a}));
+    const out = this.readyEvos(G).slice(0, 1).map(e => ({kind: 'evo', def: e}));
+    const can = ABILITIES.filter(a => (!a.needs || unlocked.includes(a.needs)) && G.abil[a.id] < ABIL_MAX);
+    for (const a of weightedPick(can, a => cardWeight(G, a), 3 - out.length)) out.push({kind: 'abil', def: a});
     if (out.length < 3) {
       const utils = shuffle(UTILITIES.filter(u => G.util[u.id] < u.cap && (u.id !== 'heal' || G.player.hp < G.player.maxHp)));
       for (const u of utils) { if (out.length >= 3) break; out.push({kind: 'util', def: u}); }
@@ -52,7 +87,11 @@ const Upgrades = {
   },
   apply(G, choice) {
     const id = choice.def.id;
-    if (choice.kind === 'abil') {
+    if (choice.kind === 'evo') {
+      G.evo[id] = true;
+      G.picks.push('evo:' + id);
+      Game.onEvolve(choice.def);
+    } else if (choice.kind === 'abil') {
       G.abil[id]++;
       G.picks.push(id);
       if (id === 'inkpot') G.ink = Math.min(Game.inkMax(), G.ink + (ABIL.inkpot.max[G.abil[id]] - ABIL.inkpot.max[G.abil[id] - 1]));
@@ -73,6 +112,10 @@ const ABIL_ICON_ROWS = {
   engrave: ['..RRRRR..', '.R.....R.', 'R..RRR..R', 'R.R...R.R', 'R.R.O.R.R', 'R.R...R.R', 'R..RRR..R', '.R.....R.', '..RRRRR..'],
   up: ['....K....', '...KRK...', '..KRRRK..', '.KRRRRRK.', 'KKKRRRKKK', '..KRRRK..', '..KRRRK..', '..KRRRK..', '..KKKKK..'],
   feet: ['.........', '..KK.....', '.KWWK....', '.KWWK.KK.', '..KK.KWWK', '.....KWWK', '......KK.', '.........', '.........'],
+  // 진화
+  evoFire: ['....o....', '...oe....', '..oee.o..', '..eeteo..', '.oettteo.', '.etttote.', '.ettooote', '..etoote.', '...eeee..'],
+  evoSeal: ['..XRRRX..', '.RRXXXRR.', 'XRX.R.XRX', 'RX.RRR.XR', 'RXRRXRRXR', 'RX.RRR.XR', 'XRX.R.XRX', '.RRXXXRR.', '..XRRRX..'],
+  evoThunder: ['.KKKKKKK.', '.KYYYJYK.', '.KYYJJYK.', '.KYJJYYK.', '.KJJJJYK.', '.KYYJJYK.', '.KYJJYYK.', '.KYJYYYK.', '.KKKKKKK.'],
 };
 function abilIcon(key) {
   if (ICON[key]) return ICON[key];

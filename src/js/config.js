@@ -190,6 +190,14 @@ const ABIL = {
   rope:    {dur: [0, 0.5, 1, 1.5, 2, 2.5], vuln: [0, 0.2, 0.3, 0.4, 0.5, 0.6], tassel: [0, 3, 4, 5, 6, 8]}, // 금줄 강화
 };
 
+/* 진화: 주 능력을 최대(5)로, 짝 능력을 partnerLv 이상으로 올리면 다음 레벨업에 진화 카드가 나온다 */
+const EVO_RULE = {mainLv: 5, partnerLv: 1};
+const EVO = {
+  fire:   {dur: 5, dps: 14, extraWidth: 5},            // 화염 먹: 일필·뇌부 선이 불길로 남음 (잔먹 대신)
+  great:  {bossMul: 1.6},                              // 대봉인: 안의 일반 요괴 즉시 봉인, 보스는 피해 배율만
+  raijin: {every: 1.0, dmg: 16, radius: 26, range: 170, chain: 2, chainDmg: 8},   // 뇌신 부적: 하늘에서 번개 기둥
+};
+
 /* 스프라이트 규격 — sprites 폴더에 PNG를 넣으면 이 규격대로 잘라 쓴다.
    PNG는 프레임을 가로로 이어 붙인 한 줄짜리 시트. 오른쪽을 보는 그림 기준. */
 const SPRITE_SPECS = {

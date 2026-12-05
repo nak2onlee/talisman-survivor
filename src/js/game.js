@@ -26,7 +26,7 @@ const Game = {
   act: 1,
   // ---- 진행 (막이 바뀌어도 이어짐)
   level: 1, xp: 0, kills: 0, score: 0,
-  abil: {}, util: {}, picks: [],
+  abil: {}, util: {}, picks: [], evo: {},
   player: {x: 0, y: 0, hp: 5, maxHp: 5, inv: 0, face: 1, dir: 'down', moving: false, animT: 0},
   // ---- 막 안에서만
   t: 0, time: 0, realTime: 0,
@@ -68,17 +68,18 @@ const Game = {
     this.level = 1; this.xp = 0; this.kills = 0; this.score = 0; this.picks = [];
     this.abil = {}; for (const a of ABILITIES) this.abil[a.id] = 0;
     this.util = {}; for (const u of UTILITIES) this.util[u.id] = 0;
+    this.evo = {};
     Object.assign(this.player, {hp: CFG.player.hp, maxHp: CFG.player.hp});
     this.act = 1;
     this.takeSnapshot();
   },
   takeSnapshot() {
     this.snapshot = JSON.parse(JSON.stringify({level: this.level, xp: this.xp, kills: this.kills, score: this.score,
-      abil: this.abil, util: this.util, picks: this.picks, hp: this.player.hp, maxHp: this.player.maxHp, act: this.act}));
+      abil: this.abil, util: this.util, picks: this.picks, evo: this.evo, hp: this.player.hp, maxHp: this.player.maxHp, act: this.act}));
   },
   restoreSnapshot() {
     const s = JSON.parse(JSON.stringify(this.snapshot));
-    Object.assign(this, {level: s.level, xp: s.xp, kills: s.kills, score: s.score, abil: s.abil, util: s.util, picks: s.picks, act: s.act});
+    Object.assign(this, {level: s.level, xp: s.xp, kills: s.kills, score: s.score, abil: s.abil, util: s.util, picks: s.picks, evo: s.evo, act: s.act});
     this.player.hp = s.hp; this.player.maxHp = s.maxHp;
   },
   // 막 시작: 화면의 요괴와 바닥 효과는 초기화, 먹물 가득
@@ -226,6 +227,14 @@ const Game = {
     Sfx.levelUp();
     FX.burst(this.player.x, this.player.y - heroMid(), 24, [PAL.soul, PAL.white, PAL.gold], 90, 0.7);
   },
+  // 진화: 크게 번쩍이고 안내 문구
+  onEvolve(def) {
+    const P = this.player;
+    Sfx.evolve();
+    FX.flash(0.4, PAL.gold); FX.shake(6);
+    for (let k = 0; k < 3; k++) FX.burst(P.x, P.y - heroMid(), 24, [PAL.gold, PAL.white, PAL.red3, PAL.o], 70 + k * 50, 0.9);
+    this.banner = {text: `진화! ${def.name}`, sub: def.desc(), t: 0, life: 3.4, color: PAL.gold};
+  },
   choose(i) {
     const c = this.choices[i];
     if (!c || this.choiceT < 0.3) return;            // 실수로 바로 클릭되는 것 방지
@@ -364,6 +373,12 @@ const Game = {
     if (code === 'KeyG') { this.god = !this.god; UI.cursorMsg(this.god ? '무적 켬' : '무적 끔', PAL.gold); }
     if (code === 'KeyL') this.exportDebugLog();
     if (code === 'KeyI') this.ink = this.inkMax();
+    if (code === 'KeyE') {                           // 다음 진화 재료를 최대로 + 레벨업 (진화 카드 확인용)
+      const e = EVOLUTIONS.find(v => !this.evo[v.id] && v.needs.every(n => {
+        const a = ABILITIES.find(x => x.id === n); return !a.needs || this.unlocked.includes(a.needs); }));
+      if (e) { for (const n of e.needs) this.abil[n] = ABIL_MAX; this.pendingLevels++; this.level++; UI.cursorMsg(`${e.name} 재료 최대`, PAL.gold); }
+      else UI.cursorMsg('이 막에서 얻을 진화가 없음', PAL.gold);
+    }
   },
   onPointerDown(p) {
     if (this.state === 'play') this.startStroke(p);
