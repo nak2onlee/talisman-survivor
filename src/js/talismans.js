@@ -329,7 +329,7 @@ const Talismans = (() => {
     const out = [];
     for (let k = 0; k < n; k++) {
       const a = t * 2.6 + k * TAU / n;
-      out.push({x: P.x + Math.cos(a) * R, y: P.y - 10 + Math.sin(a) * R * 0.8, a});
+      out.push({x: P.x + Math.cos(a) * R, y: P.y - heroMid() + 4 + Math.sin(a) * R * 0.8, a});
     }
     return out;
   }

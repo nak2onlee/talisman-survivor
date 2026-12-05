@@ -78,8 +78,8 @@ const HealItems = (() => {
         it.gone = true;
         P.hp = Math.min(P.maxHp, P.hp + CFG.heal.amount);
         Sfx.heal();
-        FX.text(P.x, P.y - 34, `체력 +${CFG.heal.amount}`, PAL.red3, 'bold', 1.0, -22);
-        FX.burst(P.x, P.y - 12, 14, [PAL.red3, PAL.white, PAL.Y], 60, 0.6);
+        FX.text(P.x, P.y - SPR.hero.spec.h - 2, `체력 +${CFG.heal.amount}`, PAL.red3, 'bold', 1.0, -22);
+        FX.burst(P.x, P.y - heroMid(), 14, [PAL.red3, PAL.white, PAL.Y], 60, 0.6);
       }
     }
     if (list.some(i => i.gone)) list = list.filter(i => !i.gone);

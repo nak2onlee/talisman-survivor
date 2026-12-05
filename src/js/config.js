@@ -192,7 +192,9 @@ const ABIL = {
 /* 스프라이트 규격 — sprites 폴더에 PNG를 넣으면 이 규격대로 잘라 쓴다.
    PNG는 프레임을 가로로 이어 붙인 한 줄짜리 시트. 오른쪽을 보는 그림 기준. */
 const SPRITE_SPECS = {
-  hero:   {w: 24, h: 32, anims: {idle: [0, 1], walk: [2, 3, 4, 5]}, fps: {idle: 2, walk: 8}},
+  // 주인공: 방향별 그림. down = 앞(아래로 갈 때·서 있을 때), up = 뒤(위로 갈 때), side = 옆(오른쪽, 왼쪽은 뒤집음)
+  // 걷기 프레임을 따로 그리면 downWalk / upWalk / sideWalk 에 번호를 넣는다. 없으면 걸을 때 몸이 살짝 통통 튄다.
+  hero:   {w: 48, h: 64, anims: {down: [0], up: [1], side: [2]}, fps: {}},
   jabgwi: {w: 12, h: 12, anims: {move: [0, 1]}, fps: {move: 4}},
   giant:  {w: 32, h: 32, anims: {move: [0, 1]}, fps: {move: 3}},
   boss:   {w: 48, h: 48, anims: {move: [0, 1], charge: [2], summon: [3]}, fps: {move: 3, charge: 1, summon: 1}},

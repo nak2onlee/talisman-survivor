@@ -26,7 +26,7 @@ const Game = {
   // ---- 진행 (막이 바뀌어도 이어짐)
   level: 1, xp: 0, kills: 0, score: 0,
   abil: {}, util: {}, picks: [],
-  player: {x: 0, y: 0, hp: 5, maxHp: 5, inv: 0, face: 1, moving: false, animT: 0},
+  player: {x: 0, y: 0, hp: 5, maxHp: 5, inv: 0, face: 1, dir: 'down', moving: false, animT: 0},
   // ---- 막 안에서만
   t: 0, time: 0, realTime: 0,
   ink: 100,
@@ -88,7 +88,7 @@ const Game = {
     this.t = 0; this.time = 0;
     this.ink = this.inkMax();
     this.stroke = null; Sfx.brushStop();
-    Object.assign(this.player, {x: CFG.world.w / 2, y: CFG.world.h * 0.72, inv: 0, face: 1, moving: false, animT: 0});
+    Object.assign(this.player, {x: CFG.world.w / 2, y: CFG.world.h * 0.72, inv: 0, face: 1, dir: 'down', moving: false, animT: 0});
     this.cam.x = clamp(this.player.x - W / 2, 0, CFG.world.w - W);
     this.cam.y = clamp(this.player.y - H / 2, 0, CFG.world.h - H);
     this.pendingLevels = 0; this.choices = [];
@@ -201,7 +201,7 @@ const Game = {
     if (P.inv > 0 || this.god || this.state !== 'play') return;
     P.hp--; P.inv = CFG.player.invuln;
     Sfx.hurt(); FX.shake(6); FX.flash(0.25, PAL.red);
-    FX.burst(P.x, P.y - 12, 12, [PAL.red, PAL.red3, PAL.white], 70, 0.5);
+    FX.burst(P.x, P.y - heroMid(), 12, [PAL.red, PAL.red3, PAL.white], 70, 0.5);
     for (let i = 0; i < EN.n; i++) {                 // 주변 요괴를 밀어내 숨 돌릴 틈
       const d = Math.hypot(EN.x[i] - P.x, EN.y[i] - P.y);
       if (d < 50) Talismans.knock(i, P.x, P.y, 220);
@@ -211,7 +211,7 @@ const Game = {
   onDeath() {
     this.cancelStroke();
     this.state = 'dead'; this.deadT = 0;
-    FX.inkScatter(this.player.x, this.player.y - 12, 40, true);
+    FX.inkScatter(this.player.x, this.player.y - heroMid(), 40, true);
   },
 
   // ---------- 경험치·레벨업
@@ -223,7 +223,7 @@ const Game = {
     this.choices = Upgrades.roll(this, this.unlocked);
     this.state = 'levelup'; this.choiceT = 0;
     Sfx.levelUp();
-    FX.burst(this.player.x, this.player.y - 14, 24, [PAL.soul, PAL.white, PAL.gold], 90, 0.7);
+    FX.burst(this.player.x, this.player.y - heroMid(), 24, [PAL.soul, PAL.white, PAL.gold], 90, 0.7);
   },
   choose(i) {
     const c = this.choices[i];
@@ -399,11 +399,13 @@ const Game = {
       const sp = CFG.player.speed * (1 + 0.05 * this.util.speed) * (drawing ? CFG.player.drawMoveMul : 1);
       P.x += ax.x / L * sp * dt; P.y += ax.y / L * sp * dt;
       if (ax.x) P.face = ax.x;
+      P.dir = ax.x ? 'side' : ax.y < 0 ? 'up' : 'down';      // 좌우가 섞이면 옆모습
     }
     P.animT += dt;
-    P.x = clamp(P.x, 20, CFG.world.w - 20); P.y = clamp(P.y, 30, CFG.world.h - 14);
+    const top = SPR.hero.spec.h + 2;               // 머리가 맵 밖으로 나가지 않게
+    P.x = clamp(P.x, 20, CFG.world.w - 20); P.y = clamp(P.y, top, CFG.world.h - 14);
     if (drawing) {                                // 그리는 동안 화면이 고정되므로 화면 밖으로 못 나감
-      P.x = clamp(P.x, this.cam.x + 10, this.cam.x + W - 10); P.y = clamp(P.y, this.cam.y + 30, this.cam.y + H - 6);
+      P.x = clamp(P.x, this.cam.x + 10, this.cam.x + W - 10); P.y = clamp(P.y, this.cam.y + top, this.cam.y + H - 6);
     }
     if (P.inv > 0) P.inv -= wdt;
 
@@ -425,7 +427,7 @@ const Game = {
 
     // 카메라: 그리는 동안 고정, 평소엔 부드럽게 따라감
     if (!drawing) {
-      const tx = clamp(P.x - W / 2, 0, CFG.world.w - W), ty = clamp(P.y - 12 - H / 2, 0, CFG.world.h - H);
+      const tx = clamp(P.x - W / 2, 0, CFG.world.w - W), ty = clamp(P.y - heroMid() - H / 2, 0, CFG.world.h - H);
       const k = 1 - Math.exp(-dt * 7);
       this.cam.x += (tx - this.cam.x) * k; this.cam.y += (ty - this.cam.y) * k;
     }
@@ -479,10 +481,16 @@ const Game = {
     const P = this.player;
     if (this.state === 'dead') return;
     if (P.inv > 0 && ((P.inv * 16) | 0) % 2) return;            // 무적 시간 깜빡임
-    const sx = P.x - cx, sy = P.y - cy;
-    g.fillStyle = 'rgba(28,26,36,0.4)'; g.fillRect(Math.round(sx - 7), Math.round(sy - 1), 14, 2);
-    drawSprite(g, 'hero', P.moving ? 'walk' : 'idle', P.animT, sx, sy, P.face < 0, null);
+    const spec = SPR.hero.spec, sx = P.x - cx, sy = P.y - cy;
+    const sw = Math.max(14, Math.round(spec.w * 0.45));
+    g.fillStyle = 'rgba(28,26,36,0.4)'; g.fillRect(Math.round(sx - sw / 2), Math.round(sy - 1), sw, 2);
+    // 걷기 그림이 있으면 그것을, 없으면 방향 그림을 통통 튀게
+    const walk = P.dir + 'Walk', hasWalk = !!spec.anims[walk];
+    const anim = P.moving && hasWalk ? walk : P.dir;
+    const bob = P.moving && !hasWalk && ((P.animT * 8) | 0) % 2 ? -1 : 0;
+    drawSprite(g, 'hero', anim, P.animT, sx, sy + bob, P.dir === 'side' && P.face < 0, null);
   },
+
   // 지금 그리고 있는 먹선 (화면 고정 레이어) + 시작점 표시
   drawStroke(g, ox, oy) {
     const s = this.stroke;

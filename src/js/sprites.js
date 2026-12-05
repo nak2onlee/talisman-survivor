@@ -46,6 +46,9 @@ const HERO_FEET = {
   close: ['..........KK..KK........', '..........KK..KK........'],
   wideB: ['........KK......KK......', '.......KK.......KK......'],
 };
+// sprites/hero.png가 없을 때 쓰는 임시 주인공 규격 (24×32, 옆모습 하나로 모든 방향)
+const HERO_TEMP_SPEC = {w: 24, h: 32, anims: {down: [0, 1], up: [0, 1], side: [0, 1], downWalk: [2, 3, 4, 5], upWalk: [2, 3, 4, 5], sideWalk: [2, 3, 4, 5]},
+  fps: {down: 2, up: 2, side: 2, downWalk: 8, upWalk: 8, sideWalk: 8}};
 function heroFrame(feet, bob) {
   const c = makeCanvas(24, 32), g = c.getContext('2d');
   g.drawImage(spriteFromRows(HERO_BODY), 0, bob);
@@ -263,7 +266,7 @@ function buildTempSprites() {
   registerSheet('hero', sheetFromFrames([
     heroFrame('stand', 0), heroFrame('stand', 1),
     heroFrame('wideA', 0), heroFrame('close', -1), heroFrame('wideB', 0), heroFrame('close', -1),
-  ]), SPRITE_SPECS.hero);
+  ]), HERO_TEMP_SPEC);
   registerSheet('jabgwi', sheetFromFrames(JABGWI.map(spriteFromRows)), SPRITE_SPECS.jabgwi);
   registerSheet('giant', sheetFromFrames([giantFrame(0), giantFrame(1)]), SPRITE_SPECS.giant);
   registerSheet('boss', sheetFromFrames([bossFrame('move', 0), bossFrame('move', 1), bossFrame('charge', 0), bossFrame('summon', 0)]), SPRITE_SPECS.boss);
@@ -302,6 +305,9 @@ function loadSpriteOverrides() {
 
 /* 애니메이션 프레임 그리기. anim: 'idle', 'walk' 등, t: 경과 시간(초)
    variant: null | 'flash' | 'bind' | 'freeze' | 'shock', flip: 왼쪽을 볼 때 true. (x, y)는 발밑 중앙 */
+// 주인공 몸 가운데 높이 (발밑에서 위로). 맞을 때 튀는 먹, 수호 부적 궤도 등의 기준
+function heroMid() { return Math.round(SPR.hero.spec.h * 0.45); }
+
 function drawSprite(g, name, anim, t, x, y, flip, variant) {
   const s = SPR[name], spec = s.spec;
   const list = spec.anims[anim] || spec.anims[Object.keys(spec.anims)[0]];
