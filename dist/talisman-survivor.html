@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <!--
-그리기 서바이버 (1막) — 빌드 2026-12-05T10:15:08.693Z
+그리기 서바이버 (1막) — 빌드 2026-12-05T10:30:45.776Z
 
 이 파일에 들어 있는 갈무리(Galmuri) 폰트의 라이선스:
 Galmuri by quiple (Lee Minseo), SIL Open Font License 1.1
@@ -166,6 +166,7 @@ const CFG = {
     costPerPx: 0.12,               // 1280 기준 0.06 → 640 기준 2배
     regen: 7,                      // 그리지 않을 때 초당 회복
     minStart: 5,                   // 그리기 시작 조건
+    strokeBase: 3,                 // 획 하나마다 드는 기본 먹물 (아주 짧은 획을 마구 긋지 않게)
     multiHitMin: 3,                // 한 획으로 이만큼 맞히면
     perHit: 2.5,                   // 1마리당 즉시 회복
     lowRatio: 0.2,                 // 이 비율 이하면 게이지가 깜빡임
@@ -324,6 +325,13 @@ const CFG = {
     chunks: 3,                     // 2단계: 껍질 덮인 먹 덩어리 수
     core: {r: 13, speed: 22, seals: 3, minR: 52, stun: 1.4, volleyEvery: 3.6},       // 3단계: 거대 봉인진 3번 (반지름 minR 이상)
     xp: 80,
+  },
+
+  // 바닥에 남는 선 자국 (잔먹, 화염 먹)
+  trail: {
+    fullLen: 100,                  // 이 길이 이상 그은 선이라야 자국 피해가 온전함
+    minMul: 0.3,                   // 아주 짧은 선의 자국 피해 배율
+    maxMarks: 5,                   // 동시에 남는 선 자국 수 (넘으면 오래된 것부터 사라짐)
   },
 
   // 혼 구슬
@@ -2003,13 +2011,13 @@ const EN = (() => {
   const A = {
     n: 0, cap,
     x: F(), y: F(), vx: F(), vy: F(), hp: F(), maxHp: F(), r: F(), sp: F(),
-    flash: F(), bind: F(), freeze: F(), shock: F(), guardCd: F(), ph: F(), dmgT: F(),
+    flash: F(), bind: F(), freeze: F(), shock: F(), guardCd: F(), burnCd: F(), ph: F(), dmgT: F(),   // burnCd: 바닥 자국 피해 간격 (자국이 겹쳐도 한 번만)
     stT: F(), dirX: F(), dirY: F(), life: F(),
     type: new Uint8Array(cap), dead: new Uint8Array(cap), st: new Uint8Array(cap),
     elite: new Uint8Array(cap), mode: new Uint8Array(cap), tag: new Uint16Array(cap),   // tag: 돌발 사건 번호 (0 = 없음)
     shell: new Uint8Array(cap),                    // 1 = 껍질 있음 (갑각 요괴, 먹 덩어리): 폭발로만 깨짐
   };
-  const ARR = ['x', 'y', 'vx', 'vy', 'hp', 'maxHp', 'r', 'sp', 'flash', 'bind', 'freeze', 'shock', 'guardCd', 'ph', 'dmgT',
+  const ARR = ['x', 'y', 'vx', 'vy', 'hp', 'maxHp', 'r', 'sp', 'flash', 'bind', 'freeze', 'shock', 'guardCd', 'burnCd', 'ph', 'dmgT',
     'stT', 'dirX', 'dirY', 'life', 'type', 'dead', 'st', 'elite', 'mode', 'tag', 'shell'];
 
   // ---- 공간 분할 격자
@@ -2037,7 +2045,7 @@ const EN = (() => {
     A.hp[i] = A.maxHp[i] = hp;
     A.r[i] = c.r;
     A.sp[i] = (c.speed + (c.speedPerMin || 0) * min) * rand(0.85, 1.15);
-    A.flash[i] = 0; A.bind[i] = 0; A.freeze[i] = 0; A.shock[i] = 0; A.guardCd[i] = 0; A.ph[i] = Math.random() * 10; A.dmgT[i] = 0;
+    A.flash[i] = 0; A.bind[i] = 0; A.freeze[i] = 0; A.shock[i] = 0; A.guardCd[i] = 0; A.burnCd[i] = 0; A.ph[i] = Math.random() * 10; A.dmgT[i] = 0;
     A.st[i] = CH.APPROACH; A.dirX[i] = 0; A.dirY[i] = 0;
     A.stT[i] = type === ETYPE.SPITTER ? rand(1, c.fireEvery) : rand(0.5, 1.5);
     A.type[i] = type; A.dead[i] = 0;
@@ -2138,6 +2146,7 @@ const EN = (() => {
       A.ph[i] += dt;
       if (A.flash[i] > 0) A.flash[i] -= dt;
       if (A.guardCd[i] > 0) A.guardCd[i] -= dt;
+      if (A.burnCd[i] > 0) A.burnCd[i] -= dt;
       if (A.dmgT[i] > 0) A.dmgT[i] -= dt;
       // 밀려남
       A.x[i] += A.vx[i] * dt; A.y[i] += A.vy[i] * dt;
@@ -3021,14 +3030,18 @@ const Talismans = (() => {
   // 선 부적(일필·뇌부)이 바닥에 남기는 자국: 잔먹(먹), 진화 "화염 먹"(불길)
   function trailMark(line, width) {
     const size = brushSize();
+    // 짧은 선은 자국도 약하게, 자국 수는 제한 (짧은 획을 여러 번 그어 자국을 쌓는 것 방지)
+    const T = CFG.trail, lenMul = clamp(Recognizer.pathLen(line) / T.fullLen, T.minMul, 1);
+    const lines = marks.filter(m => m.line);
+    if (lines.length >= T.maxMarks) { const old = lines[0]; old.t = Math.min(old.t, 0.3); }
     if (Game.evo.fire) {
       const F = EVO.fire;
-      marks.push({kind: 'fire', line, width: width + F.extraWidth, dps: F.dps, t: F.dur, max: F.dur, tick: 0,
+      marks.push({kind: 'fire', line, width: width + F.extraWidth, dps: F.dps * lenMul, t: F.dur, max: F.dur, tick: 0,
         imgs: [renderFire(line, size), renderFire(line, size), renderFire(line, size)]});
       FX.alongLine(line, 24, PAL.o, 40, 0.5);
     } else if (Game.abil.linger) {
       const lv = Game.abil.linger;
-      marks.push({kind: 'linger', line, width: width + 2, dps: ABIL.linger.dps[lv], t: ABIL.linger.dur[lv], max: ABIL.linger.dur[lv], tick: 0,
+      marks.push({kind: 'linger', line, width: width + 2, dps: ABIL.linger.dps[lv] * lenMul, t: ABIL.linger.dur[lv], max: ABIL.linger.dur[lv], tick: 0,
         img: renderStroke(line, PAL.inkWash, PAL.ink3, size + 2, false)});
     }
   }
@@ -3356,7 +3369,9 @@ const Talismans = (() => {
       }
     }
   }
+  let bossBurnCd = 0;
   function update(dt) {
+    if (bossBurnCd > 0) bossBurnCd -= dt;
     for (const e of echoes) if ((e.t -= dt) <= 0) echoStrike(e);
     echoes = echoes.filter(e => e.t > 0);
     doSplash();
@@ -3372,14 +3387,15 @@ const Talismans = (() => {
         for (let i = 0; i < EN.n; i++) {
           const x = EN.x[i], y = EN.y[i];
           if (x < bb.x0 || x > bb.x1 || y < bb.y0 || y > bb.y1 || EN.dead[i]) continue;
+          if (EN.burnCd[i] > 0) continue;            // 자국이 여러 개 겹쳐도 한 번에 하나만
           const inside = m.line ? distToPolyline(x, y, m.line) < m.width + EN.r[i] : pointInPoly(x, y, m.poly);
           const col = m.kind === 'engrave' ? PAL.red3 : m.kind === 'fire' ? PAL.o : PAL.cream;
-          if (inside) { hurtEnemy(i, dmg, col); if (Math.random() < 0.3) FX.particle(x, y, rand(-10, 10), -30, 0.4, m.kind === 'linger' ? PAL.ink3 : col); }
+          if (inside) { EN.burnCd[i] = 0.24; hurtEnemy(i, dmg, col); if (Math.random() < 0.3) FX.particle(x, y, rand(-10, 10), -30, 0.4, m.kind === 'linger' ? PAL.ink3 : col); }
         }
-        if (Boss.hittable()) {
+        if (Boss.hittable() && bossBurnCd <= 0) {
           const b = Boss.b;
           const inside = m.line ? distToPolyline(b.x, b.y, m.line) < m.width + b.r : pointInPoly(b.x, b.y, m.poly);
-          if (inside) Boss.hurt(dmg, true);
+          if (inside) { Boss.hurt(dmg, true); bossBurnCd = 0.24; }
         }
       }
     }
@@ -5058,7 +5074,9 @@ const Game = {
     }
     this.cam.x = Math.round(this.cam.x); this.cam.y = Math.round(this.cam.y);   // 그리는 동안 화면 고정
     const w = {x: p.x + this.cam.x, y: p.y + this.cam.y};
-    this.stroke = {pts: [w], dry: [], spent: 0, broke: false, camX: this.cam.x, camY: this.cam.y, lastT: performance.now(), speed: 0};
+    const base = Math.min(this.ink, CFG.ink.strokeBase);   // 획마다 기본 먹물 (취소하면 돌려받음)
+    this.ink -= base;
+    this.stroke = {pts: [w], dry: [], spent: base, broke: false, camX: this.cam.x, camY: this.cam.y, lastT: performance.now(), speed: 0};
     const g = this.strokeLayer.getContext('2d'); g.clearRect(0, 0, W, H);
     this.preview = null; this.previewT = 0;
     Sfx.brushStart();

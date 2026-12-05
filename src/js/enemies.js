@@ -27,13 +27,13 @@ const EN = (() => {
   const A = {
     n: 0, cap,
     x: F(), y: F(), vx: F(), vy: F(), hp: F(), maxHp: F(), r: F(), sp: F(),
-    flash: F(), bind: F(), freeze: F(), shock: F(), guardCd: F(), ph: F(), dmgT: F(),
+    flash: F(), bind: F(), freeze: F(), shock: F(), guardCd: F(), burnCd: F(), ph: F(), dmgT: F(),   // burnCd: 바닥 자국 피해 간격 (자국이 겹쳐도 한 번만)
     stT: F(), dirX: F(), dirY: F(), life: F(),
     type: new Uint8Array(cap), dead: new Uint8Array(cap), st: new Uint8Array(cap),
     elite: new Uint8Array(cap), mode: new Uint8Array(cap), tag: new Uint16Array(cap),   // tag: 돌발 사건 번호 (0 = 없음)
     shell: new Uint8Array(cap),                    // 1 = 껍질 있음 (갑각 요괴, 먹 덩어리): 폭발로만 깨짐
   };
-  const ARR = ['x', 'y', 'vx', 'vy', 'hp', 'maxHp', 'r', 'sp', 'flash', 'bind', 'freeze', 'shock', 'guardCd', 'ph', 'dmgT',
+  const ARR = ['x', 'y', 'vx', 'vy', 'hp', 'maxHp', 'r', 'sp', 'flash', 'bind', 'freeze', 'shock', 'guardCd', 'burnCd', 'ph', 'dmgT',
     'stT', 'dirX', 'dirY', 'life', 'type', 'dead', 'st', 'elite', 'mode', 'tag', 'shell'];
 
   // ---- 공간 분할 격자
@@ -61,7 +61,7 @@ const EN = (() => {
     A.hp[i] = A.maxHp[i] = hp;
     A.r[i] = c.r;
     A.sp[i] = (c.speed + (c.speedPerMin || 0) * min) * rand(0.85, 1.15);
-    A.flash[i] = 0; A.bind[i] = 0; A.freeze[i] = 0; A.shock[i] = 0; A.guardCd[i] = 0; A.ph[i] = Math.random() * 10; A.dmgT[i] = 0;
+    A.flash[i] = 0; A.bind[i] = 0; A.freeze[i] = 0; A.shock[i] = 0; A.guardCd[i] = 0; A.burnCd[i] = 0; A.ph[i] = Math.random() * 10; A.dmgT[i] = 0;
     A.st[i] = CH.APPROACH; A.dirX[i] = 0; A.dirY[i] = 0;
     A.stT[i] = type === ETYPE.SPITTER ? rand(1, c.fireEvery) : rand(0.5, 1.5);
     A.type[i] = type; A.dead[i] = 0;
@@ -162,6 +162,7 @@ const EN = (() => {
       A.ph[i] += dt;
       if (A.flash[i] > 0) A.flash[i] -= dt;
       if (A.guardCd[i] > 0) A.guardCd[i] -= dt;
+      if (A.burnCd[i] > 0) A.burnCd[i] -= dt;
       if (A.dmgT[i] > 0) A.dmgT[i] -= dt;
       // 밀려남
       A.x[i] += A.vx[i] * dt; A.y[i] += A.vy[i] * dt;

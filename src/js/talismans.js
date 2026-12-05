@@ -153,14 +153,18 @@ const Talismans = (() => {
   // 선 부적(일필·뇌부)이 바닥에 남기는 자국: 잔먹(먹), 진화 "화염 먹"(불길)
   function trailMark(line, width) {
     const size = brushSize();
+    // 짧은 선은 자국도 약하게, 자국 수는 제한 (짧은 획을 여러 번 그어 자국을 쌓는 것 방지)
+    const T = CFG.trail, lenMul = clamp(Recognizer.pathLen(line) / T.fullLen, T.minMul, 1);
+    const lines = marks.filter(m => m.line);
+    if (lines.length >= T.maxMarks) { const old = lines[0]; old.t = Math.min(old.t, 0.3); }
     if (Game.evo.fire) {
       const F = EVO.fire;
-      marks.push({kind: 'fire', line, width: width + F.extraWidth, dps: F.dps, t: F.dur, max: F.dur, tick: 0,
+      marks.push({kind: 'fire', line, width: width + F.extraWidth, dps: F.dps * lenMul, t: F.dur, max: F.dur, tick: 0,
         imgs: [renderFire(line, size), renderFire(line, size), renderFire(line, size)]});
       FX.alongLine(line, 24, PAL.o, 40, 0.5);
     } else if (Game.abil.linger) {
       const lv = Game.abil.linger;
-      marks.push({kind: 'linger', line, width: width + 2, dps: ABIL.linger.dps[lv], t: ABIL.linger.dur[lv], max: ABIL.linger.dur[lv], tick: 0,
+      marks.push({kind: 'linger', line, width: width + 2, dps: ABIL.linger.dps[lv] * lenMul, t: ABIL.linger.dur[lv], max: ABIL.linger.dur[lv], tick: 0,
         img: renderStroke(line, PAL.inkWash, PAL.ink3, size + 2, false)});
     }
   }
@@ -488,7 +492,9 @@ const Talismans = (() => {
       }
     }
   }
+  let bossBurnCd = 0;
   function update(dt) {
+    if (bossBurnCd > 0) bossBurnCd -= dt;
     for (const e of echoes) if ((e.t -= dt) <= 0) echoStrike(e);
     echoes = echoes.filter(e => e.t > 0);
     doSplash();
@@ -504,14 +510,15 @@ const Talismans = (() => {
         for (let i = 0; i < EN.n; i++) {
           const x = EN.x[i], y = EN.y[i];
           if (x < bb.x0 || x > bb.x1 || y < bb.y0 || y > bb.y1 || EN.dead[i]) continue;
+          if (EN.burnCd[i] > 0) continue;            // 자국이 여러 개 겹쳐도 한 번에 하나만
           const inside = m.line ? distToPolyline(x, y, m.line) < m.width + EN.r[i] : pointInPoly(x, y, m.poly);
           const col = m.kind === 'engrave' ? PAL.red3 : m.kind === 'fire' ? PAL.o : PAL.cream;
-          if (inside) { hurtEnemy(i, dmg, col); if (Math.random() < 0.3) FX.particle(x, y, rand(-10, 10), -30, 0.4, m.kind === 'linger' ? PAL.ink3 : col); }
+          if (inside) { EN.burnCd[i] = 0.24; hurtEnemy(i, dmg, col); if (Math.random() < 0.3) FX.particle(x, y, rand(-10, 10), -30, 0.4, m.kind === 'linger' ? PAL.ink3 : col); }
         }
-        if (Boss.hittable()) {
+        if (Boss.hittable() && bossBurnCd <= 0) {
           const b = Boss.b;
           const inside = m.line ? distToPolyline(b.x, b.y, m.line) < m.width + b.r : pointInPoly(b.x, b.y, m.poly);
-          if (inside) Boss.hurt(dmg, true);
+          if (inside) { Boss.hurt(dmg, true); bossBurnCd = 0.24; }
         }
       }
     }

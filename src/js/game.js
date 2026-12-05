@@ -265,7 +265,9 @@ const Game = {
     }
     this.cam.x = Math.round(this.cam.x); this.cam.y = Math.round(this.cam.y);   // 그리는 동안 화면 고정
     const w = {x: p.x + this.cam.x, y: p.y + this.cam.y};
-    this.stroke = {pts: [w], dry: [], spent: 0, broke: false, camX: this.cam.x, camY: this.cam.y, lastT: performance.now(), speed: 0};
+    const base = Math.min(this.ink, CFG.ink.strokeBase);   // 획마다 기본 먹물 (취소하면 돌려받음)
+    this.ink -= base;
+    this.stroke = {pts: [w], dry: [], spent: base, broke: false, camX: this.cam.x, camY: this.cam.y, lastT: performance.now(), speed: 0};
     const g = this.strokeLayer.getContext('2d'); g.clearRect(0, 0, W, H);
     this.preview = null; this.previewT = 0;
     Sfx.brushStart();
