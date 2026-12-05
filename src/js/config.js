@@ -73,6 +73,7 @@ const CFG = {
     swarm: {hp: 2, hpPerMin: 0.5, speed: 33, speedPerMin: 1.5, r: 4, xp: 1},          // 떼거리: 작고 빠르게 뭉쳐 다님
     charger: {hp: 6, hpPerMin: 1.5, speed: 19, r: 7, xp: 3,                            // 돌진: 웅크렸다가 빠르게 달려듦
       range: 125, windup: 0.65, dashSpeed: 235, dashTime: 0.6, recover: 1.3},
+    goblin: {hp: 26, speed: 70, r: 6, xp: 10},                                         // 보물 도깨비 (돌발 사건)
     spitter: {hp: 8, hpPerMin: 1.5, speed: 24, r: 6, xp: 4,                            // 먹물: 거리를 두고 먹물을 뱉음
       keepMin: 105, keepMax: 165, fireEvery: 3.4, windup: 0.6, shotSpeed: 74},
   },
@@ -170,6 +171,25 @@ const CFG = {
     maxOnField: 10,                // 바닥에 남을 수 있는 최대 개수
   },
 
+  // 돌발 사건: 막 중간에 가끔 상황이 바뀜 (보스 전에는 멈춤)
+  events: {
+    first: 32,                     // 막 시작 후 첫 사건
+    gap: [34, 48],                 // 사건 사이 간격 (무작위)
+    quietBeforeBoss: 18,           // 보스 등장 직전에는 사건 없음
+    parade: {count: [22, 30], speed: 55, spacing: 11, clearRatio: 0.7, bonusXp: 20},     // 요괴 행렬
+    goblin: {life: 15},                                                                  // 보물 도깨비 (수치는 enemy.goblin)
+    challenge: {time: 12, need: [8, 12], pack: [16, 22], bonusXp: 25},                   // 한 획 도전 (막별 목표 수)
+  },
+
+  // 정예 요괴: 특성이 붙은 강한 요괴. 특정 부적이 답
+  elite: {
+    first: [55, 25],               // 막별 첫 등장 (막 시작부터)
+    gap: [[38, 48], [24, 34]],     // 막별 등장 간격
+    maxAlive: [1, 2],              // 막별 동시에 살아 있는 최대 수
+    hpMul: 2.0, xp: 25, healChance: 0.6,
+    hasteMul: 2.1,                 // 질주: 속도 배율
+    splitCount: 3,                 // 분열: 베면 갈라지는 수
+  },
   // 경험치 곡선: 다음 레벨까지 필요한 혼
   // 처음엔 10~20초마다, 1막 끝(혼 400~500개)에 Lv 11~13, 2막 끝에 Lv 20 안팎이 되도록 맞춤
   xpNeed: lv => [5, 8, 12, 16, 21, 27, 34, 42, 50][lv - 1] || 50 + (lv - 9) * 9,
@@ -188,6 +208,11 @@ const ABIL = {
   engrave: {dur: [0, 2, 2.5, 3, 3.5, 4], dps: [0, 4, 5, 6, 7, 9]},
   chain:   {jumps: [0, 2, 3, 4, 5, 6], dmg: [0, 3, 4, 5, 6, 7], range: 72, origins: [0, 2, 2, 3, 3, 4]},   // 연쇄 뇌부
   rope:    {dur: [0, 0.5, 1, 1.5, 2, 2.5], vuln: [0, 0.2, 0.3, 0.4, 0.5, 0.6], tassel: [0, 3, 4, 5, 6, 8]}, // 금줄 강화
+  // 부적 변형 (최대 3레벨): 숫자 대신 동작이 바뀜
+  echo:    {delay: 0.35, count: [0, 1, 1, 2], mul: [0, 0.5, 0.8, 0.8]},      // 되돌아 베기: 일필이 한 번 더
+  pull:    {reach: [0, 22, 34, 46], strength: [0, 0.55, 0.75, 0.95]},      // 끌어당기는 금줄: 바깥 요괴까지 가운데로
+  burst:   {width: [0, 22, 32, 42], dmg: [0, 5, 8, 11], knock: [0, 160, 200, 240]},   // 터지는 봉인진: 바깥 고리 충격파
+  splash:  {radius: [0, 18, 23, 28], dmg: [0, 3, 5, 7]},                    // 먹물 터짐: 쓰러진 요괴 주변에 피해
 };
 
 /* 진화: 주 능력을 최대(5)로, 짝 능력을 partnerLv 이상으로 올리면 다음 레벨업에 진화 카드가 나온다 */
@@ -210,5 +235,6 @@ const SPRITE_SPECS = {
   swarm:   {w: 10, h: 10, anims: {move: [0, 1]}, fps: {move: 6}},
   charger: {w: 16, h: 16, anims: {move: [0, 1], windup: [2], dash: [3]}, fps: {move: 5, windup: 1, dash: 1}},
   spitter: {w: 14, h: 14, anims: {move: [0, 1], spit: [2]}, fps: {move: 3, spit: 1}},
+  goblin:  {w: 14, h: 14, anims: {move: [0, 1]}, fps: {move: 10}},
   shadow:  {w: 32, h: 40, anims: {move: [0, 1], cast: [2]}, fps: {move: 2, cast: 1}},
 };

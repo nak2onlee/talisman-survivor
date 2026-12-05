@@ -20,6 +20,10 @@ function ropeVulnMul() { return 1 + CFG.talisman.ropeVuln + ABIL.rope.vuln[Game.
 
 const Talismans = (() => {
   let effects = [];     // 발동 순간의 연출 (짧게)
+  let src = null;       // 지금 피해를 주는 부적 (분열 요괴: 봉인진으로 잡으면 갈라지지 않음)
+  let splashQ = [];     // 먹물 터짐: 쓰러진 자리 (다음 업데이트에 터짐 → 연쇄)
+  let echoes = [];      // 되돌아 베기: 잠시 뒤 다시 베는 선
+  let splits = [];      // 분열: 다음 업데이트에 갈라져 나옴 (같은 획에 바로 다시 맞지 않게)
   let marks = [];       // 바닥에 남는 먹 (잔먹, 각인 봉인진) — 지속 피해
 
   // 인식 결과 → 실제 발동할 부적 (해금 안 된 것은 대체)
@@ -37,6 +41,15 @@ const Talismans = (() => {
   const ropeVuln = i => EN.freeze[i] > 0 ? ropeVulnMul() : 1;
   function hurtEnemy(i, dmg, color = PAL.white, showNum = true) {
     if (EN.dead[i]) return false;
+    if (EN.elite[i] === AFFIX.SHIELD && EN.freeze[i] <= 0) {       // 방패: 금줄에 멈추기 전엔 막힘
+      if (EN.dmgT[i] <= 0) {
+        EN.dmgT[i] = 0.4;
+        FX.text(EN.x[i], EN.y[i] - EN.r[i] - 10, '막힘!', AFFIX_INFO[AFFIX.SHIELD].color, 'small', 0.6, -20);
+        FX.burst(EN.x[i], EN.y[i], 5, [PAL.white, AFFIX_INFO[AFFIX.SHIELD].color], 50, 0.25);
+        Sfx.block();
+      }
+      return false;
+    }
     dmg *= dmgMul() * ropeVuln(i);
     EN.hp[i] -= dmg; EN.flash[i] = 0.1;
     if (showNum) FX.damage(EN.x[i], EN.y[i] - EN.r[i], dmg, color);
@@ -45,14 +58,38 @@ const Talismans = (() => {
       const giant = EN.type[i] === ETYPE.GIANT, xp = EN.cfgOf(EN.type[i]).xp;
       FX.inkScatter(EN.x[i], EN.y[i], giant ? 26 : 6 + EN.r[i], false);
       if (giant) FX.shake(3);
-      Orbs.drop(EN.x[i], EN.y[i], xp);
-      if (giant && Math.random() < CFG.heal.giantChance) HealItems.drop(EN.x[i], EN.y[i]);
+      const elite = EN.elite[i], x = EN.x[i], y = EN.y[i];
+      if (elite) {                                  // 정예: 큰 혼 + 약초
+        Orbs.drop(x, y, CFG.elite.xp);
+        if (Math.random() < CFG.elite.healChance) HealItems.drop(x, y);
+        FX.text(x, y - 22, `정예 ${AFFIX_INFO[elite].name} 퇴치!`, AFFIX_INFO[elite].color, 'bold', 1.2, -18);
+        FX.burst(x, y, 24, [AFFIX_INFO[elite].color, PAL.white, PAL.gold], 90, 0.6); FX.shake(4);
+        Game.score += 300;
+        if (elite === AFFIX.SPLIT && src !== 'seal') splitInto(i);
+      } else Orbs.drop(x, y, xp);
+      if (EN.type[i] === ETYPE.GOBLIN) Events.dropTreasure(x, y);
+      if (giant && !elite && Math.random() < CFG.heal.giantChance) HealItems.drop(x, y);
+      if (EN.tag[i]) Events.onGone(EN.tag[i], i, true);
+      if (Game.abil.splash && splashQ.length < 120) splashQ.push({x, y});
       Game.kills++; Game.score += giant ? 50 : 10 * xp;
       Sfx.kill();
       return true;
     }
     Sfx.hit();
     return false;
+  }
+  // 분열: 작은 요괴 몇이 사방으로 튀어나옴
+  function splitInto(i) {
+    splits.push({x: EN.x[i], y: EN.y[i]});
+    FX.text(EN.x[i], EN.y[i] - 8, '갈라졌다!', AFFIX_INFO[AFFIX.SPLIT].color, 'small', 0.8, -20);
+  }
+  function doSplits() {
+    const type = Game.act >= 2 ? ETYPE.SWARM : ETYPE.JABGWI, n = CFG.elite.splitCount;
+    for (const s of splits) for (let k = 0; k < n; k++) {
+      const a = k / n * TAU + Math.random(), j = Game.spawnEnemy(type, s.x + Math.cos(a) * 6, s.y + Math.sin(a) * 6);
+      if (j >= 0) { EN.vx[j] = Math.cos(a) * 160; EN.vy[j] = Math.sin(a) * 160; FX.burst(EN.x[j], EN.y[j], 4, [AFFIX_INFO[AFFIX.SPLIT].color, PAL.ink], 40, 0.3); }
+    }
+    splits = [];
   }
   function knock(i, fromX, fromY, power) {
     const dx = EN.x[i] - fromX, dy = EN.y[i] - fromY, d = Math.hypot(dx, dy) || 1;
@@ -137,6 +174,8 @@ const Talismans = (() => {
     }
     if (Boss.hittable() && distToPolyline(Boss.b.x, Boss.b.y, line) < width + Boss.b.r) { Boss.hurt(dmg); hits++; }
     Hazards.cutByLine(line, width);
+    const lvE = Game.abil.echo || 0;            // 되돌아 베기: 잠시 뒤 같은 자리를 다시 벰
+    for (let k = 0; k < ABIL.echo.count[lvE]; k++) echoes.push({t: ABIL.echo.delay * (k + 1), line, width, dmg: dmg * ABIL.echo.mul[lvE]});
 
     // 연출: 하얗게 번쩍인 뒤 먹선으로 남았다가 사라짐
     const size = brushSize();
@@ -154,6 +193,10 @@ const Talismans = (() => {
 
   // ---- 봉인진: 안에 갇힌 요괴에게 큰 피해 (묶지 않음, 즉사 없음)
   function castSeal(polyRaw) {
+    src = 'seal';
+    try { return castSealInner(polyRaw); } finally { src = null; }
+  }
+  function castSealInner(polyRaw) {
     const lvU = Game.abil.sealup;
     const poly = simplify(ABIL.sealup.scale[lvU] !== 1 ? scalePoly(polyRaw, ABIL.sealup.scale[lvU]) : polyRaw, 3);
     const dmg = CFG.talisman.sealDmg * ABIL.sealup.mul[lvU];
@@ -168,6 +211,19 @@ const Talismans = (() => {
       hurtEnemy(i, great ? EN.hp[i] * 10 + 999 : dmg, PAL.red3, !great);   // 즉시 봉인은 숫자 대신 먹으로 흩어짐
     }
     if (Boss.hittable() && pointInPoly(Boss.b.x, Boss.b.y, poly)) { Boss.hurt(dmg * (great ? EVO.great.bossMul : 1)); hits++; }
+    const lvB = Game.abil.burst || 0;             // 터지는 봉인진: 바깥 고리로 충격파
+    if (lvB) {
+      const W2 = ABIL.burst.width[lvB], ring = poly.concat([poly[0]]), c = centroidOf(poly), bb2 = bboxOf(poly, W2 + 20);
+      for (let i = 0; i < EN.n; i++) {
+        const x = EN.x[i], y = EN.y[i];
+        if (x < bb2.x0 || x > bb2.x1 || y < bb2.y0 || y > bb2.y1 || EN.dead[i] || pointInPoly(x, y, poly)) continue;
+        if (distToPolyline(x, y, ring) > W2 + EN.r[i]) continue;
+        hits++;
+        if (!hurtEnemy(i, ABIL.burst.dmg[lvB], PAL.soul)) knock(i, c.x, c.y, ABIL.burst.knock[lvB]);
+      }
+      const R = Math.max(20, Math.sqrt(Recognizer.polyArea(poly) / Math.PI));
+      effects.push({kind: 'greatSeal', age: 0, life: 0.45, imgs: [0.33, 0.66, 1].map(f => renderStroke(scalePoly(poly, 1 + W2 * f / R), PAL.soul, PAL.white, 1, true))});
+    }
     if (great) {                                 // 붉은 진이 크게 번쩍임
       effects.push({kind: 'greatSeal', age: 0, life: 0.7, imgs: [1.15, 1.3, 1.45].map(k => renderStroke(scalePoly(poly, k), PAL.red3, PAL.red, 2, true))});
       FX.flash(0.3, PAL.red); FX.shake(hits >= 5 ? 7 : 4);
@@ -297,19 +353,27 @@ const Talismans = (() => {
     return img;
   }
   function castRope(polyRaw) {
-    const lv = Game.abil.rope || 0;
+    const lv = Game.abil.rope || 0, lvP = Game.abil.pull || 0;
     const poly = simplify(polyRaw, 3);
     const dur = CFG.talisman.ropeFreeze + ABIL.rope.dur[lv];
-    const bb = bboxOf(poly, 20);
+    const reach = ABIL.pull.reach[lvP], ring = poly.concat([poly[0]]), c = centroidOf(poly);
+    const bb = bboxOf(poly, 20 + reach);
     let hits = 0;
     for (let i = 0; i < EN.n; i++) {
       const x = EN.x[i], y = EN.y[i];
       if (x < bb.x0 || x > bb.x1 || y < bb.y0 || y > bb.y1 || EN.dead[i]) continue;
-      if (!insideSeal(i, poly)) continue;
+      const inside = insideSeal(i, poly);
+      if (!inside && !(reach && distToPolyline(x, y, ring) < reach)) continue;
       hits++;
       EN.freeze[i] = Math.max(EN.freeze[i], dur); EN.interrupt(i);
       EN.vx[i] = EN.vy[i] = 0;
+      if (lvP) {                                  // 끌어당기는 금줄: 가운데로 끌려감 (밀려나는 속도로 이동)
+        const dx = c.x - x, dy = c.y - y, d = Math.hypot(dx, dy);
+        const move = Math.max(0, d * ABIL.pull.strength[lvP] - 6);
+        EN.vx[i] = dx / (d || 1) * move * 9; EN.vy[i] = dy / (d || 1) * move * 9;
+      }
     }
+    if (lvP) FX.alongLine(ring, 30, PAL.Y, -50, 0.4);
     if (Boss.hittable() && pointInPoly(Boss.b.x, Boss.b.y, poly)) { Boss.ropeHit(CFG.talisman.ropeBossFreeze + ABIL.rope.dur[lv] * 0.4); hits++; }
     Hazards.cutByPoly(poly);
     effects.push({kind: 'rope', age: 0, life: dur, img: ropeImage(poly, lv), flash: renderStroke(poly, PAL.white, PAL.cream, 2, true)});
@@ -337,11 +401,45 @@ const Talismans = (() => {
       FX.text(c.x, c.y + 6, `먹 +${Math.round(gain)}`, PAL.soul, 'small', 1.0, -14);
     }
     Game.stats.casts[t] = (Game.stats.casts[t] || 0) + 1;
+    Events.onCast(t, hits);
     return {talisman: t, hits};
   }
 
   // ---- 바닥에 남은 먹의 지속 피해
+  // 되돌아 베기: 같은 선을 푸르스름한 잔상으로 다시 벰
+  function echoStrike(e) {
+    const bb = bboxOf(e.line, e.width + 20);
+    for (let i = 0; i < EN.n; i++) {
+      const x = EN.x[i], y = EN.y[i];
+      if (x < bb.x0 || x > bb.x1 || y < bb.y0 || y > bb.y1 || EN.dead[i]) continue;
+      if (distToPolyline(x, y, e.line) < e.width + EN.r[i]) hurtEnemy(i, e.dmg * (EN.type[i] === ETYPE.GIANT ? CFG.talisman.slashGiantMul : 1), PAL.soul);
+    }
+    if (Boss.hittable() && distToPolyline(Boss.b.x, Boss.b.y, e.line) < e.width + Boss.b.r) Boss.hurt(e.dmg);
+    const size = brushSize();
+    effects.push({kind: 'slash', age: 0, life: 0.3, ink: renderStroke(e.line, PAL.soul3, PAL.soul2, size, false), white: renderStroke(e.line, PAL.soul, PAL.white, size, false)});
+    FX.alongLine(e.line, 12, PAL.soul, 40, 0.3);
+    Sfx.slash();
+  }
+  // 먹물 터짐: 쓰러진 자리 주변에 피해 (그 피해로 쓰러지면 또 터짐)
+  function doSplash() {
+    if (!splashQ.length) return;
+    const lv = Game.abil.splash, R = ABIL.splash.radius[lv], dmg = ABIL.splash.dmg[lv];
+    const q = splashQ; splashQ = [];
+    for (const s of q.slice(0, 40)) {
+      FX.inkScatter(s.x, s.y, 6, false);
+      for (let k = 0; k < 10; k++) { const a = k / 10 * TAU; FX.particle(s.x + Math.cos(a) * R * 0.6, s.y + Math.sin(a) * R * 0.4, Math.cos(a) * 40, Math.sin(a) * 30, 0.25, PAL.ink); }
+      for (let i = 0; i < EN.n; i++) {
+        if (EN.dead[i]) continue;
+        const dx = EN.x[i] - s.x, dy = EN.y[i] - s.y;
+        if (dx * dx + dy * dy < (R + EN.r[i]) * (R + EN.r[i])) hurtEnemy(i, dmg, PAL.ink3, false);
+      }
+    }
+  }
   function update(dt) {
+    for (const e of echoes) if ((e.t -= dt) <= 0) echoStrike(e);
+    echoes = echoes.filter(e => e.t > 0);
+    doSplash();
+    doSplits();
     for (const e of effects) e.age += dt;
     effects = effects.filter(e => e.age < e.life);
     for (const m of marks) {
@@ -519,6 +617,6 @@ const Talismans = (() => {
       }
     }
   }
-  function clear() { effects = []; marks = []; guardBossCd = 0; raijinT = 0; }
+  function clear() { effects = []; marks = []; guardBossCd = 0; raijinT = 0; echoes = []; splashQ = []; splits = []; src = null; }
   return {resolve, cast, update, updateGuard, drawGuard, drawMarks, drawEffects, clear, hurtEnemy, knock};
 })();

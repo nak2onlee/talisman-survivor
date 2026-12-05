@@ -209,6 +209,20 @@ function shadowFrame(mode, f) {
   return p.canvas();
 }
 
+// ---------- 보물 도깨비 (14×14): 금빛 꼬마 도깨비가 보따리를 메고 달아남
+function goblinFrame(f) {
+  const p = painter(14, 14);
+  p.ellipse(8, 5 + f * 0.5, 5, 3.6, 'B'); p.ellipse(8, 4, 3, 2, 'f');      // 보따리 (등 뒤)
+  p.ellipse(5, 8, 3.4, 3.2, 'X');                                           // 몸
+  p.ellipse(4.5, 5, 2.6, 2.4, 'X');                                         // 머리
+  p.set(3, 2, 'Y'); p.set(6, 2, 'Y');                                       // 뿔
+  p.set(3, 5, 'K'); p.set(5, 5, 'K'); p.set(4, 6, 'R');
+  p.rect(2 + f, 11, 1, 2, 'y'); p.rect(6 - f, 11, 1, 2, 'y');               // 다리
+  p.set(9, 6, 'o'); p.set(11, 4, 'o');                                      // 반짝이는 금붙이
+  p.outline();
+  return p.canvas();
+}
+
 // ---------- 작은 그림들
 const ICON_ROWS = {
   orb: ['.TT.', 'TWWT', 'TWTT', '.TT.'],
@@ -219,6 +233,7 @@ const ICON_ROWS = {
   heartEmpty: ['.KK.KK.', 'KDDKDDK', 'KDDDDDK', 'KDDDDDK', '.KDDDK.', '..KDK..', '...K...'],
   guard: ['KKKKK', 'KYYYK', 'KYRYK', 'KRRRK', 'KYRYK', 'KYYYK', 'KYRYK', 'KKKKK'],
   bind: ['KKKK', 'KYRK', 'KRYK', 'KYRK', 'KKKK'],
+  chest: ['..KKKKKKK..', '.KXXXXXXXK.', 'KXyyyyyyyXK', 'KKKKKKKKKKK', 'KBfBBRBBfBK', 'KBfBRoRBfBK', 'KBfBBRBBfBK', 'KBBBBBBBBBK', '.KKKKKKKKK.'],
   rope: ['KKKKKKK', 'KYyYyYK', 'KKKWKKK', '..KWK..', '..KRK..', '..KWK..', '...K...'],
   iconSlash: ['...........', '.........KK', '........KIK', '.......KIK.', '......KIK..', '.....KIK...',
     '....KIK....', '...KIK.....', '..KIK......', '.KIK.......', 'KK.........'],
@@ -273,6 +288,7 @@ function buildTempSprites() {
   registerSheet('swarm', sheetFromFrames([swarmFrame(0), swarmFrame(1)]), SPRITE_SPECS.swarm);
   registerSheet('charger', sheetFromFrames([chargerFrame('move', 0), chargerFrame('move', 1), chargerFrame('windup', 0), chargerFrame('dash', 0)]), SPRITE_SPECS.charger);
   registerSheet('spitter', sheetFromFrames([spitterFrame('move', 0), spitterFrame('move', 1), spitterFrame('spit', 0)]), SPRITE_SPECS.spitter);
+  registerSheet('goblin', sheetFromFrames([goblinFrame(0), goblinFrame(1)]), SPRITE_SPECS.goblin);
   registerSheet('shadow', sheetFromFrames([shadowFrame('move', 0), shadowFrame('move', 1), shadowFrame('cast', 0)]), SPRITE_SPECS.shadow);
   for (const k in ICON_ROWS) ICON[k] = spriteFromRows(ICON_ROWS[k]);
 }

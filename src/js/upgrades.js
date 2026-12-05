@@ -29,7 +29,17 @@ const ABILITIES = [
   {id: 'rope', name: '금줄 강화', icon: 'iconSquare', needs: 'rope',
     desc: lv => `금줄이 ${ABIL.rope.dur[lv]}초 더 멈추고, 멈춘 요괴가 받는 피해가 ${Math.round(ABIL.rope.vuln[lv] * 100)}% 더 늘어난다. 종이 술이 늘어난다`},
   {id: 'bomb', name: '폭부 강화', icon: 'iconTri', needs: 'bomb', desc: () => '폭발 범위와 피해 증가'},
+  // 부적 변형: 최대 3레벨, 부적의 동작 자체가 바뀜
+  {id: 'echo', name: '되돌아 베기', icon: 'varEcho', needs: 'slash', max: 3, variant: true,
+    desc: lv => `일필이 ${EVO_VARIANT_DELAY()}초 뒤 같은 자리를 ${ABIL.echo.count[lv]}번 더 벤다 (피해 ${Math.round(ABIL.echo.mul[lv] * 100)}%)`},
+  {id: 'pull', name: '끌어당기는 금줄', icon: 'varPull', needs: 'rope', max: 3, variant: true,
+    desc: lv => `금줄 바깥 가까이 있는 요괴까지 가운데로 끌어모아 멈춘다 (끌어오는 범위 ${['', '좁게', '보통', '넓게'][lv]})`},
+  {id: 'burst', name: '터지는 봉인진', icon: 'varBurst', needs: 'seal', max: 3, variant: true,
+    desc: lv => `봉인진 바깥으로 충격파가 퍼져 둘레의 요괴에게 피해 ${ABIL.burst.dmg[lv]} + 밀쳐낸다`},
+  {id: 'splash', name: '먹물 터짐', icon: 'varSplash', needs: null, max: 3, variant: true,
+    desc: lv => `쓰러진 요괴가 먹물로 터져 바로 옆 요괴에게 피해 ${ABIL.splash.dmg[lv]}. 그 요괴가 쓰러지면 또 터진다`},
 ];
+const EVO_VARIANT_DELAY = () => ABIL.echo.delay;
 const UTILITIES = [
   {id: 'dmg', name: '피해량 증가', icon: 'up', desc: () => '모든 피해 +10%', cap: Infinity},
   {id: 'speed', name: '이동 속도 증가', icon: 'feet', desc: () => '이동 속도 +5%', cap: 10},
@@ -38,6 +48,7 @@ const UTILITIES = [
   {id: 'heal', name: '체력 회복', icon: 'heart', desc: () => '최대 체력의 절반을 즉시 회복', cap: Infinity},
 ];
 const ABIL_MAX = 5;
+const abilMax = a => a.max || ABIL_MAX;
 
 /* 진화: needs[0] 주 능력이 최대 레벨, needs[1] 짝 능력이 EVO_RULE.partnerLv 이상이면 레벨업 때 진화 카드가 나온다 */
 const EVOLUTIONS = [
@@ -77,7 +88,7 @@ const Upgrades = {
   // 모자라면 유틸리티로 채움
   roll(G, unlocked) {
     const out = this.readyEvos(G).slice(0, 1).map(e => ({kind: 'evo', def: e}));
-    const can = ABILITIES.filter(a => (!a.needs || unlocked.includes(a.needs)) && G.abil[a.id] < ABIL_MAX);
+    const can = ABILITIES.filter(a => (!a.needs || unlocked.includes(a.needs)) && G.abil[a.id] < abilMax(a));
     for (const a of weightedPick(can, a => cardWeight(G, a), 3 - out.length)) out.push({kind: 'abil', def: a});
     if (out.length < 3) {
       const utils = shuffle(UTILITIES.filter(u => G.util[u.id] < u.cap && (u.id !== 'heal' || G.player.hp < G.player.maxHp)));
@@ -111,6 +122,11 @@ const ABIL_ICON_ROWS = {
   eye: ['.........', '..KKKKK..', '.K.....K.', 'K..KKK..K', 'K..KIK..K', 'K..KKK..K', '.K.....K.', '..KKKKK..', '.........'],
   engrave: ['..RRRRR..', '.R.....R.', 'R..RRR..R', 'R.R...R.R', 'R.R.O.R.R', 'R.R...R.R', 'R..RRR..R', '.R.....R.', '..RRRRR..'],
   up: ['....K....', '...KRK...', '..KRRRK..', '.KRRRRRK.', 'KKKRRRKKK', '..KRRRK..', '..KRRRK..', '..KRRRK..', '..KKKKK..'],
+  // 부적 변형
+  varEcho: ['.......KK', '......KIK', '..U..KIK.', '.U..KIK..', 'U..KIK...', '..KIK..U.', '.KIK..U..', 'KIK..U...', 'KK.......'],
+  varPull: ['KKKKKKKKK', 'KY.....YK', 'KY.R.R.YK', 'KY..R..YK', 'KYRRORRYK', 'KY..R..YK', 'KY.R.R.YK', 'KY.....YK', 'KKKKKKKKK'],
+  varBurst: ['R...R...R', '.R.....R.', '...RRR...', '..R...R..', 'R.R.O.R.R', '..R...R..', '...RRR...', '.R.....R.', 'R...R...R'],
+  varSplash: ['.I.....I.', 'I..I.I..I', '...III...', '.IIIIIII.', '..IIWII..', '.IIIIIII.', '...III...', 'I..I.I..I', '.I.....I.'],
   feet: ['.........', '..KK.....', '.KWWK....', '.KWWK.KK.', '..KK.KWWK', '.....KWWK', '......KK.', '.........', '.........'],
   // 진화
   evoFire: ['....o....', '...oe....', '..oee.o..', '..eeteo..', '.oettteo.', '.etttote.', '.ettooote', '..etoote.', '...eeee..'],

@@ -5,9 +5,17 @@
    성능을 위해 객체 대신 Float32Array 배열에 저장하고,
    공간 분할 격자로 가까운 요괴끼리만 밀어내기 검사를 한다.
    ========================================================================= */
-const ETYPE = {JABGWI: 0, GIANT: 1, SWARM: 2, CHARGER: 3, SPITTER: 4};
-const ETYPE_NAME = ['jabgwi', 'giant', 'swarm', 'charger', 'spitter'];
-const DRAW_ORDER = [ETYPE.SWARM, ETYPE.JABGWI, ETYPE.SPITTER, ETYPE.CHARGER, ETYPE.GIANT];   // 작은 것부터 (큰 것이 위)
+const ETYPE = {JABGWI: 0, GIANT: 1, SWARM: 2, CHARGER: 3, SPITTER: 4, GOBLIN: 5};
+const ETYPE_NAME = ['jabgwi', 'giant', 'swarm', 'charger', 'spitter', 'goblin'];
+const DRAW_ORDER = [ETYPE.SWARM, ETYPE.JABGWI, ETYPE.GOBLIN, ETYPE.SPITTER, ETYPE.CHARGER, ETYPE.GIANT];   // 작은 것부터 (큰 것이 위)
+// 정예 특성
+const AFFIX = {NONE: 0, SHIELD: 1, SPLIT: 2, HASTE: 3};
+const AFFIX_INFO = [null,
+  {name: '방패', color: '#9fd0ff', tip: '금줄로 세우면 방패가 풀린다'},
+  {name: '분열', color: '#b48ce8', tip: '베면 갈라진다 · 봉인진으로 잡으면 그대로 쓰러진다'},
+  {name: '질주', color: '#ff6a5a', tip: '빠르다 · 금줄로 세워라'}];
+// 움직임 방식: 쫓아옴 / 정해진 방향으로 행진(요괴 행렬) / 달아남(보물 도깨비)
+const MODE = {CHASE: 0, MARCH: 1, FLEE: 2};
 
 // 돌진 요괴 / 먹물 요괴의 상태
 const CH = {APPROACH: 0, WINDUP: 1, DASH: 2, RECOVER: 3};
@@ -19,11 +27,12 @@ const EN = (() => {
     n: 0, cap,
     x: F(), y: F(), vx: F(), vy: F(), hp: F(), maxHp: F(), r: F(), sp: F(),
     flash: F(), bind: F(), freeze: F(), shock: F(), guardCd: F(), ph: F(), dmgT: F(),
-    stT: F(), dirX: F(), dirY: F(),
+    stT: F(), dirX: F(), dirY: F(), life: F(),
     type: new Uint8Array(cap), dead: new Uint8Array(cap), st: new Uint8Array(cap),
+    elite: new Uint8Array(cap), mode: new Uint8Array(cap), tag: new Uint16Array(cap),   // tag: 돌발 사건 번호 (0 = 없음)
   };
   const ARR = ['x', 'y', 'vx', 'vy', 'hp', 'maxHp', 'r', 'sp', 'flash', 'bind', 'freeze', 'shock', 'guardCd', 'ph', 'dmgT',
-    'stT', 'dirX', 'dirY', 'type', 'dead', 'st'];
+    'stT', 'dirX', 'dirY', 'life', 'type', 'dead', 'st', 'elite', 'mode', 'tag'];
 
   // ---- 공간 분할 격자
   const CELL = 32;
@@ -54,7 +63,22 @@ const EN = (() => {
     A.st[i] = CH.APPROACH; A.dirX[i] = 0; A.dirY[i] = 0;
     A.stT[i] = type === ETYPE.SPITTER ? rand(1, c.fireEvery) : rand(0.5, 1.5);
     A.type[i] = type; A.dead[i] = 0;
+    A.elite[i] = 0; A.mode[i] = MODE.CHASE; A.tag[i] = 0; A.life[i] = 0;
     return i;
+  }
+  // 정예로 만들기: 체력 ↑, 특성
+  function makeElite(i, affix) {
+    const E = CFG.elite;
+    A.elite[i] = affix;
+    A.hp[i] = A.maxHp[i] = Math.round(A.maxHp[i] * E.hpMul);
+    if (affix === AFFIX.HASTE) A.sp[i] *= E.hasteMul;
+  }
+  // 보상 없이 사라짐 (행렬이 맵 밖으로, 도깨비가 달아남)
+  function vanish(i) {
+    if (A.dead[i]) return;
+    A.dead[i] = 1;
+    FX.burst(A.x[i], A.y[i], 8, [PAL.ink3, PAL.inkWash], 40, 0.4);
+    if (A.tag[i]) Events.onGone(A.tag[i], i, false);
   }
   // 죽은 요괴를 배열 끝의 요괴로 채워서 지움
   function compact() {
@@ -145,6 +169,29 @@ const EN = (() => {
       if (A.shock[i] > 0) { A.shock[i] -= dt; continue; }   // 감전: 잠깐 멈칫
       const dx = px - A.x[i], dy = py - A.y[i], d = Math.hypot(dx, dy) || 1;
       const ty = A.type[i];
+      if (A.mode[i] === MODE.MARCH) {                  // 행렬: 정해진 방향으로 곧장, 맵 밖으로 나가면 사라짐
+        A.x[i] += A.dirX[i] * A.sp[i] * dt; A.y[i] += A.dirY[i] * A.sp[i] * dt;
+        if ((A.life[i] -= dt) <= 0) vanish(i);
+        else if (d < A.r[i] + CFG.player.radius) onTouch(i);
+        continue;
+      }
+      if (A.mode[i] === MODE.FLEE) {                   // 도깨비: 주인공 반대쪽으로 지그재그로 달아남
+        const wob = Math.sin(A.ph[i] * 3) * 0.7, ax = -dx / d - dy / d * wob, ay = -dy / d + dx / d * wob, L = Math.hypot(ax, ay) || 1;
+        // 화면 밖으로는 못 나감 (쫓아갈 수 있게): 화면 가장자리에 붙으면 가장자리를 따라 미끄러짐
+        const c = Game.cam, m = 28, x0 = Math.max(m, c.x + m), x1 = Math.min(CFG.world.w - m, c.x + W - m);
+        const y0 = Math.max(m, c.y + m + 20), y1 = Math.min(CFG.world.h - m, c.y + H - m);
+        let mx = ax / L, my = ay / L;
+        if ((A.x[i] < x0 && mx < 0) || (A.x[i] > x1 && mx > 0)) mx = 0;
+        if ((A.y[i] < y0 && my < 0) || (A.y[i] > y1 && my > 0)) my = 0;
+        if (!mx && !my) { mx = Math.sign(c.x + W / 2 - A.x[i]) * 0.3; my = Math.sign(dy) * -1 || 1; }    // 구석에 몰리면 옆으로 빠져나감
+        A.x[i] = clamp(A.x[i], x0 - 4, x1 + 4); A.y[i] = clamp(A.y[i], y0 - 4, y1 + 4);
+        const sp = A.sp[i] * (d < 120 ? 1 : 0.55);
+        A.x[i] += mx * sp * dt; A.y[i] += my * sp * dt;
+        if (Math.random() < 0.3) FX.particle(A.x[i], A.y[i] + 4, 0, -10, 0.3, PAL.gold);
+        if ((A.life[i] -= dt) <= 0) { FX.text(A.x[i], A.y[i] - 14, '달아났다…', PAL.gold, 'small', 1.0, -16); vanish(i); }
+        continue;
+      }
+      if (A.elite[i] === AFFIX.HASTE && Math.random() < 0.4) FX.particle(A.x[i] + rand(-4, 4), A.y[i] + rand(-4, 4), 0, 0, 0.25, AFFIX_INFO[AFFIX.HASTE].color);
       if (ty === ETYPE.CHARGER) moveCharger(i, dx, dy, d, dt);
       else if (ty === ETYPE.SPITTER) moveSpitter(i, dx, dy, d, dt);
       else moveChaser(i, dx, dy, d, dt);
@@ -173,7 +220,7 @@ const EN = (() => {
       }
     }
     const {w, h} = CFG.world;
-    for (let i = 0; i < A.n; i++) { A.x[i] = clamp(A.x[i], 8, w - 8); A.y[i] = clamp(A.y[i], 8, h - 8); }
+    for (let i = 0; i < A.n; i++) if (A.mode[i] !== MODE.MARCH) { A.x[i] = clamp(A.x[i], 8, w - 8); A.y[i] = clamp(A.y[i], 8, h - 8); }
   }
 
   function draw(g, cx, cy, t) {
@@ -211,12 +258,19 @@ const EN = (() => {
         const holdT = Math.max(A.bind[i], A.freeze[i]);
         if (holdT > 0 && holdT < 0.6 && ((t * 30) | 0) % 2) jitter = 1;   // 풀려나기 직전 떨림
         if (A.shock[i] > 0) jitter = ((t * 40) | 0) % 2 ? 1 : -1;
-        const faceLeft = type === ETYPE.CHARGER && A.st[i] === CH.DASH ? A.dirX[i] < 0 : A.x[i] > Game.player.x;
+        const faceLeft = type === ETYPE.CHARGER && A.st[i] === CH.DASH ? A.dirX[i] < 0 : A.mode[i] === MODE.FLEE ? A.x[i] < Game.player.x
+          : A.mode[i] === MODE.MARCH ? A.dirX[i] < 0 : A.x[i] > Game.player.x;
+        if (A.elite[i]) drawEliteAura(g, i, sx, sy, spec, t);
+        if (type === ETYPE.GOBLIN) {                   // 보물 도깨비: 금빛 고리 + 이름표 (작아서 놓치지 않게)
+          pxCircle(g, sx, sy + 2, 10 + (((t * 6) | 0) % 2), PAL.gold);
+          drawText(g, '보물', sx, Math.round(sy - spec.h / 2 - 15), 'small', PAL.gold, 'center', PAL.ink);
+        }
         drawSprite(g, name, anim, A.ph[i], sx + jitter, sy + spec.h / 2 + bob, faceLeft, variant);
         if (A.bind[i] > 0) g.drawImage(ICON.bind, Math.round(sx - 2), Math.round(sy - spec.h / 2 - 3 + bob));
         else if (A.freeze[i] > 0) g.drawImage(ICON.rope, Math.round(sx - 3), Math.round(sy - spec.h / 2 - 3 + bob));
+        if (A.elite[i]) drawEliteTag(g, i, sx, sy, spec, t);
         // 체력이 많은 요괴는 체력 막대
-        if ((type === ETYPE.GIANT || type === ETYPE.CHARGER || type === ETYPE.SPITTER) && A.hp[i] < A.maxHp[i]) {
+        if ((type === ETYPE.GIANT || type === ETYPE.CHARGER || type === ETYPE.SPITTER || type === ETYPE.GOBLIN || A.elite[i]) && A.hp[i] < A.maxHp[i]) {
           const bw = type === ETYPE.GIANT ? 20 : 12, f = A.hp[i] / A.maxHp[i];
           pxRect(g, sx - bw / 2 - 1, sy - spec.h / 2 - 5, bw + 2, 3, PAL.ink);
           pxRect(g, sx - bw / 2, sy - spec.h / 2 - 4, Math.max(1, bw * f), 1, PAL.red3);
@@ -225,5 +279,31 @@ const EN = (() => {
     }
   }
 
-  return Object.assign(A, {spawn, compact, clear, count, update, draw, buildGrid, held, interrupt, cfgOf});
+  // 정예: 발밑에 특성 색으로 맥박치는 고리 + 방패 요괴는 몸을 감싸는 방패 고리
+  function drawEliteAura(g, i, sx, sy, spec, t) {
+    const info = AFFIX_INFO[A.elite[i]], r = Math.round(spec.w * 0.55 + Math.sin(t * 6 + i) * 1.5);
+    g.fillStyle = info.color;
+    for (let k = 0; k < 24; k++) {
+      if ((k + ((t * 10) | 0)) % 3 === 0) continue;
+      const a = k / 24 * TAU;
+      g.fillRect(Math.round(sx + Math.cos(a) * r), Math.round(sy + spec.h / 2 - 1 + Math.sin(a) * r * 0.35), 2, 1);
+    }
+  }
+  function drawEliteTag(g, i, sx, sy, spec, t) {
+    const info = AFFIX_INFO[A.elite[i]];
+    if (A.elite[i] === AFFIX.SHIELD && A.freeze[i] <= 0) {       // 방패: 몸 둘레를 도는 육각 점선
+      g.fillStyle = info.color;
+      const R = spec.w * 0.62;
+      for (let k = 0; k < 18; k++) {
+        if (k % 3 === 2) continue;
+        const a = k / 18 * TAU + t * 1.5;
+        g.fillRect(Math.round(sx + Math.cos(a) * R), Math.round(sy + Math.sin(a) * R * 0.85), 2, 2);
+      }
+    }
+    drawText(g, info.name, sx, Math.round(sy - spec.h / 2 - 16), 'small', info.color, 'center', PAL.ink);
+  }
+  function countTag(tag) { let k = 0; for (let i = 0; i < A.n; i++) if (A.tag[i] === tag && !A.dead[i]) k++; return k; }
+  function countElite() { let k = 0; for (let i = 0; i < A.n; i++) if (A.elite[i] && !A.dead[i]) k++; return k; }
+
+  return Object.assign(A, {spawn, compact, clear, count, countTag, countElite, update, draw, buildGrid, held, interrupt, cfgOf, makeElite, vanish});
 })();

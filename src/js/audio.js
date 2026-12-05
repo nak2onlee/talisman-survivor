@@ -127,6 +127,10 @@ const Sfx = (() => {
     appear() { if (!ok('appear', 0.2)) return; tone('sine', 150, 600, 0.3, 0.08); noise('bandpass', 400, 2400, 0.3, 0.12, 0, 2); },
     mimic() { if (!ok('mimic', 0.3)) return; tone('sawtooth', 130, 98, 0.9, 0.06); noise('bandpass', 1600, 1100, 0.8, 0.1, 0, 1); },
     mimicHit() { if (!ok('mimicHit', 0.1)) return; tone('sine', 98, 98, 0.7, 0.2); tone('sine', 139, 139, 0.6, 0.1, 0.01); noise('lowpass', 400, 90, 0.3, 0.35); },
+    block() { if (!ok('block', 0.08)) return; tone('square', 1300, 1100, 0.06, 0.06); tone('triangle', 2600, 2400, 0.1, 0.04, 0.01); },
+    event() { if (!ok('event', 1)) return; [659, 880, 659, 988].forEach((f, i) => tone('triangle', f, f, 0.16, 0.09, i * 0.09)); },
+    success() { if (!ok('success', 0.5)) return; [523, 659, 784, 1046, 1318].forEach((f, i) => tone('square', f, f, 0.14, 0.06, i * 0.06)); tone('sine', 1046, 1046, 0.6, 0.08, 0.3); },
+    fail() { if (!ok('fail', 0.5)) return; [392, 330, 262].forEach((f, i) => tone('triangle', f, f, 0.2, 0.08, i * 0.12)); },
     evolve() {
       if (!ok('evolve', 1)) return;
       [392, 523, 659, 784, 1046, 1318].forEach((f, i) => tone('triangle', f, f, 0.5, 0.11, i * 0.07));

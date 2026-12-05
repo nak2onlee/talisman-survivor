@@ -85,6 +85,7 @@ const Game = {
   // 막 시작: 화면의 요괴와 바닥 효과는 초기화, 먹물 가득
   resetAct() {
     EN.clear(); Orbs.clear(); HealItems.clear(); Talismans.clear(); Boss.clear(); Hazards.clear(); FX.clear();
+    Events.reset();
     Background.build(this.act);
     this.unlocked = ACTS[this.act].unlocked.slice();
     this.t = 0; this.time = 0;
@@ -373,6 +374,8 @@ const Game = {
     if (code === 'KeyG') { this.god = !this.god; UI.cursorMsg(this.god ? '무적 켬' : '무적 끔', PAL.gold); }
     if (code === 'KeyL') this.exportDebugLog();
     if (code === 'KeyI') this.ink = this.inkMax();
+    if (code === 'KeyV') Events.start(['parade', 'goblin', 'challenge'][(this._evK = ((this._evK ?? -1) + 1) % 3)]);   // 돌발 사건 차례로
+    if (code === 'KeyX') Events.spawnElite();                                                                       // 정예 요괴
     if (code === 'KeyE') {                           // 다음 진화 재료를 최대로 + 레벨업 (진화 카드 확인용)
       const e = EVOLUTIONS.find(v => !this.evo[v.id] && v.needs.every(n => {
         const a = ABILITIES.find(x => x.id === n); return !a.needs || this.unlocked.includes(a.needs); }));
@@ -429,6 +432,7 @@ const Game = {
     if (!drawing) this.ink = Math.min(this.inkMax(), this.ink + CFG.ink.regen * (1 + 0.1 * this.util.regen) * dt);
 
     this.updateSpawns(wdt);
+    Events.update(wdt, this);
     EN.update(wdt, P.x, P.y - 6, () => this.hurtPlayer());
     Boss.update(wdt, () => this.hurtPlayer());
     Hazards.update(wdt, P);
@@ -476,6 +480,7 @@ const Game = {
     // 그리는 동안 화면이 살짝 어두워짐 (정신 집중일수록 더)
     if (this.stroke) { g.fillStyle = `rgba(20,18,30,${ABIL.focus.dark[this.abil.focus]})`; g.fillRect(0, 0, W, H); }
     HealItems.draw(g, cx, cy, this.realTime);
+    Events.draw(g, cx, cy, this.realTime);
     Orbs.draw(g, cx, cy, this.realTime);
     EN.draw(g, cx, cy, this.realTime);
     this.drawPlayer(g, cx, cy);
