@@ -492,7 +492,7 @@ const Talismans = (() => {
       }
     }
   }
-  let bossBurnCd = 0;
+  let bossBurnCd = 0, bossBurnN = 0;
   function update(dt) {
     if (bossBurnCd > 0) bossBurnCd -= dt;
     for (const e of echoes) if ((e.t -= dt) <= 0) echoStrike(e);
@@ -510,15 +510,18 @@ const Talismans = (() => {
         for (let i = 0; i < EN.n; i++) {
           const x = EN.x[i], y = EN.y[i];
           if (x < bb.x0 || x > bb.x1 || y < bb.y0 || y > bb.y1 || EN.dead[i]) continue;
-          if (EN.burnCd[i] > 0) continue;            // 자국이 여러 개 겹쳐도 한 번에 하나만
+          // 자국이 겹치면 피해도 겹치지만, 한 묶음(0.24초)에 최대 maxStack겹까지만
+          if (EN.burnCd[i] <= 0) EN.burnN[i] = 0;
+          if (EN.burnN[i] >= CFG.trail.maxStack) continue;
           const inside = m.line ? distToPolyline(x, y, m.line) < m.width + EN.r[i] : pointInPoly(x, y, m.poly);
           const col = m.kind === 'engrave' ? PAL.red3 : m.kind === 'fire' ? PAL.o : PAL.cream;
-          if (inside) { EN.burnCd[i] = 0.24; hurtEnemy(i, dmg, col); if (Math.random() < 0.3) FX.particle(x, y, rand(-10, 10), -30, 0.4, m.kind === 'linger' ? PAL.ink3 : col); }
+          if (inside) { if (EN.burnN[i]++ === 0) EN.burnCd[i] = 0.24; hurtEnemy(i, dmg, col); if (Math.random() < 0.3) FX.particle(x, y, rand(-10, 10), -30, 0.4, m.kind === 'linger' ? PAL.ink3 : col); }
         }
-        if (Boss.hittable() && bossBurnCd <= 0) {
+        if (bossBurnCd <= 0) bossBurnN = 0;
+        if (Boss.hittable() && bossBurnN < CFG.trail.maxStack) {
           const b = Boss.b;
           const inside = m.line ? distToPolyline(b.x, b.y, m.line) < m.width + b.r : pointInPoly(b.x, b.y, m.poly);
-          if (inside) { Boss.hurt(dmg, true); bossBurnCd = 0.24; }
+          if (inside) { Boss.hurt(dmg, true); if (bossBurnN++ === 0) bossBurnCd = 0.24; }
         }
       }
     }
