@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <!--
-그리기 서바이버 — 빌드 2026-12-06T08:24:03.387Z
+그리기 서바이버 — 빌드 2026-12-06T08:14:25.430Z
 
 이 파일에 들어 있는 갈무리(Galmuri) 폰트의 라이선스:
 Galmuri by quiple (Lee Minseo), SIL Open Font License 1.1
@@ -238,7 +238,6 @@ const CFG = {
   acts: {
     1: {
       start: 0,
-      xpMul: 0.6,                    // 혼의 양 배율. 1막은 돌발 사건(보물 도깨비 = 바로 레벨업)까지 더하면 레벨업이 많아 줄임
       bossAt: 150,                   // 2:30 수문장 등장
       jabgwiRate: t => 0.8 + t * 0.015,          // 초당 잡귀 수 (0:00 0.8 → 2:30 3.05)
       giantFirst: 40,
@@ -250,7 +249,7 @@ const CFG = {
     },
     2: {
       start: 180,
-      xpMul: 1.0,                    // 혼의 양 배율 (레벨업이 막마다 고르게 나오도록 design.md 부록대로 맞춤)
+      xpMul: 1.4,                    // 혼의 양 배율 (레벨업이 막마다 고르게 나오도록)
       bossAt: 200,                   // 막 시작 3:20 후 (전체 6:20) 스승의 그림자
       jabgwiRate: t => 0.6 + t * 0.006,         // 새 요괴가 섞이므로 잡귀는 1막 끝보다 적게
       giantFirst: 25,
@@ -265,7 +264,7 @@ const CFG = {
     },
     3: {
       start: 420,
-      xpMul: 2.0,                    // 혼의 양 배율: 3막은 요괴가 단단하고 드물어 혼이 적으므로 더 진하게
+      xpMul: 2.3,                    // 혼의 양 배율: 3막은 요괴가 단단하고 드물어 혼이 적으므로 더 진하게
       bossAt: 120,                   // 막 시작 2:00 후 (전체 9:00) 묵귀 — 3단계라 오래 걸림
       jabgwiRate: t => 0.7 + t * 0.007,
       giantFirst: 30,
@@ -400,7 +399,7 @@ const CFG = {
   },
   // 경험치 곡선: 다음 레벨까지 필요한 혼
   // 처음엔 10~20초마다, 1막 끝(혼 400~500개)에 Lv 11~13, 2막 끝에 Lv 20 안팎이 되도록 맞춤
-  xpNeed: lv => [3, 8, 16, 28, 46, 70][lv - 1] || 90 + (lv - 7) * 5,
+  xpNeed: lv => [5, 9, 14, 22, 40, 64][lv - 1] || 90 + (lv - 7) * 5,
 };
 
 /* 능력 레벨별 수치 (0 = 능력 없음, 1~5 = 레벨) */
@@ -3361,18 +3360,19 @@ const Orbs = (() => {
   // 막마다 혼의 양 배율 (CFG.acts[막].xpMul). muted: 보스 처치로 흩어지는 요괴는 혼을 남기지 않음
   function drop(x, y, value) {
     if (api.muted) return;
-    const mul = (CFG.acts[Game.act] && CFG.acts[Game.act].xpMul) || 1;   // v: 경험치 (소수 가능), s: 점수 (배율 없이)
-    list.push({x: x + rand(-3, 3), y: y + rand(-3, 3), v: value * mul, s: value, vx: rand(-20, 20), vy: rand(-30, -10), pull: false, t: 0});
+    const mul = (CFG.acts[Game.act] && CFG.acts[Game.act].xpMul) || 1;
+    if (mul !== 1) value = Math.max(1, Math.round(value * mul));
+    list.push({x: x + rand(-3, 3), y: y + rand(-3, 3), v: value, vx: rand(-20, 20), vy: rand(-30, -10), pull: false, t: 0});
   }
   // 구슬이 너무 많으면 화면 밖 구슬들을 하나로 합침 (성능 유지)
   function merge(cx, cy) {
     if (list.length <= CFG.orb.maxOnField) return;
     const off = list.filter(o => !o.pull && (o.x < cx - 20 || o.y < cy - 20 || o.x > cx + W + 20 || o.y > cy + H + 20));
     if (off.length < 2) return;
-    let sum = 0, ss = 0, mx = 0, my = 0;
-    for (const o of off) { sum += o.v; ss += o.s; mx += o.x; my += o.y; o.gone = true; }
+    let sum = 0, mx = 0, my = 0;
+    for (const o of off) { sum += o.v; mx += o.x; my += o.y; o.gone = true; }
     list = list.filter(o => !o.gone);
-    list.push({x: mx / off.length, y: my / off.length, v: sum, s: ss, vx: 0, vy: 0, pull: false, t: 1});
+    list.push({x: mx / off.length, y: my / off.length, v: sum, vx: 0, vy: 0, pull: false, t: 1});
   }
   function update(dt, p, range, onCollect) {
     if (comboT > 0) comboT -= dt; else combo = 0;
@@ -3397,7 +3397,7 @@ const Orbs = (() => {
         o.gone = true;
         combo++; comboT = 0.5;
         Sfx.orb(combo);
-        onCollect(o.v, o.s);
+        onCollect(o.v);
       }
     }
     if (list.some(o => o.gone)) list = list.filter(o => !o.gone);
@@ -3406,7 +3406,7 @@ const Orbs = (() => {
     for (const o of list) {
       const sx = Math.round(o.x - cx), sy = Math.round(o.y - cy + Math.sin(t * 5 + o.x) * 1);
       if (sx < -8 || sy < -8 || sx > W + 8 || sy > H + 8) continue;
-      const img = o.s >= 5 ? ICON.orbBig : ICON.orb;
+      const img = o.v >= 5 ? ICON.orbBig : ICON.orb;
       g.drawImage(img, sx - (img.width >> 1), sy - (img.height >> 1));
     }
   }
@@ -5884,7 +5884,7 @@ const Game = {
   skipTo(n) {
     for (let a = 1; a < n; a++) {
       this.act = a; this.unlocked = ACTS[a].unlocked.slice();
-      const lv = a === 1 ? 8 : a === 2 ? 16 : 24;   // 자동 플레이로 잰 막 끝 레벨 (design.md 부록)
+      const lv = a === 1 ? 8 : a === 2 ? 15 : 22;   // 자동 플레이로 잰 막 끝 레벨 (design.md 부록)
       while (this.level < lv) { this.level++; Upgrades.apply(this, pick(Upgrades.roll(this, this.unlocked))); }
       this.kills += a * 400;
     }
@@ -6028,8 +6028,8 @@ const Game = {
   },
 
   // ---------- 경험치·레벨업
-  gainXp(v, s = v) {
-    this.xp += v; this.score += Math.round(s);
+  gainXp(v) {
+    this.xp += v; this.score += v;
     while (this.xp >= CFG.xpNeed(this.level)) { this.xp -= CFG.xpNeed(this.level); this.level++; this.pendingLevels++; }
   },
   openLevelUp() {
@@ -6295,7 +6295,7 @@ const Game = {
     Talismans.update(wdt);
     Talismans.updateGuard(wdt, this.time);
     const range = this.bossDefeated ? 9999 : CFG.orb.pickup + ABIL.magnet.range[this.abil.magnet];
-    Orbs.update(wdt, P, range, (v, s) => this.gainXp(v, s));
+    Orbs.update(wdt, P, range, v => this.gainXp(v));
     HealItems.update(wdt, P);
     EN.compact();
     Orbs.merge(this.cam.x, this.cam.y);
