@@ -621,6 +621,11 @@ const UI = (() => {
   // ---------- 디버그 표시: 마지막 획의 인식 과정
   function drawDebug(g, cx, cy) {
     const G = Game, r = G.lastRec;
+    // 판정 범위: 요괴·보스 = 초록, 주인공이 맞는 곳 = 하늘색
+    for (let i = 0; i < EN.n; i++) if (EN.r[i] >= 7) pxCircle(g, EN.x[i] - cx, EN.y[i] - cy, EN.r[i], '#5fe05f');
+    const bh = Boss.hitbox(); if (bh) pxEllipse(g, bh.cx - cx, bh.cy - cy, bh.rx, bh.ry, '#5fe05f');
+    const hb = playerHitbox(); pxEllipse(g, hb.x - cx, hb.y - cy, hb.rx, hb.ry, '#40e0ff');                 // 보스에 맞는 범위
+    pxCircle(g, G.player.x - cx, G.player.y - 6 - cy, CFG.player.radius, '#ffe040');                             // 일반 요괴·탄에 맞는 범위
     if (r && r.res) {
       const res = r.res;
       if (res.ring) { g.fillStyle = PAL.soul; for (const p of res.ring) g.fillRect(Math.round(p.x - cx), Math.round(p.y - cy), 1, 1); }

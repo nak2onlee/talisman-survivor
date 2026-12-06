@@ -156,7 +156,9 @@ const EN = (() => {
   }
 
   /* 이동 + 밀어내기 + 플레이어 접촉. dt는 감속이 반영된 시간 */
-  function update(dt, px, py, onTouch) {
+  function update(dt, px, py, onTouch, prx = CFG.player.radius, pry = CFG.player.radius) {
+    // 주인공 범위(타원)와 요괴 원이 겹쳤나
+    const touching = (i, dx, dy) => { const ex = dx / (A.r[i] + prx), ey = dy / (A.r[i] + pry); return ex * ex + ey * ey < 1; };
     for (let i = 0; i < A.n; i++) {
       if (A.dead[i]) continue;
       A.ph[i] += dt;
@@ -176,7 +178,7 @@ const EN = (() => {
       if (A.mode[i] === MODE.MARCH) {                  // 행렬: 정해진 방향으로 곧장, 맵 밖으로 나가면 사라짐
         A.x[i] += A.dirX[i] * A.sp[i] * dt; A.y[i] += A.dirY[i] * A.sp[i] * dt;
         if ((A.life[i] -= dt) <= 0) vanish(i);
-        else if (d < A.r[i] + CFG.player.radius) onTouch(i);
+        else if (touching(i, dx, dy)) onTouch(i);
         continue;
       }
       if (A.mode[i] === MODE.FLEE) {                   // 도깨비: 주인공 반대쪽으로 지그재그로 달아남
@@ -199,7 +201,7 @@ const EN = (() => {
       if (ty === ETYPE.CHARGER) moveCharger(i, dx, dy, d, dt);
       else if (ty === ETYPE.SPITTER) moveSpitter(i, dx, dy, d, dt);
       else moveChaser(i, dx, dy, d, dt);
-      if (d < A.r[i] + CFG.player.radius) onTouch(i);
+      if (touching(i, dx, dy)) onTouch(i);
     }
     // 서로 겹치지 않게 살짝 밀어냄
     buildGrid();

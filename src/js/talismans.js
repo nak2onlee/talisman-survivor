@@ -192,7 +192,7 @@ const Talismans = (() => {
         if (!hurtEnemy(i, waveDmg, PAL.cream)) knock(i, P.x, P.y, 140);
       }
     }
-    if (Boss.hittable() && distToPolyline(Boss.b.x, Boss.b.y, line) < width + Boss.b.r) { Boss.hurt(dmg); hits++; }
+    if (Boss.hittable() && Boss.lineHit(line, width)) { Boss.hurt(dmg); hits++; }
     Hazards.cutByLine(line, width);
     const lvE = Game.abil.echo || 0;            // 되돌아 베기: 잠시 뒤 같은 자리를 다시 벰
     for (let k = 0; k < ABIL.echo.count[lvE]; k++) echoes.push({t: ABIL.echo.delay * (k + 1), line, width, dmg: dmg * ABIL.echo.mul[lvE]});
@@ -231,7 +231,7 @@ const Talismans = (() => {
       hurtEnemy(i, great ? EN.hp[i] * 10 + 999 : dmg, PAL.red3, !great);   // 즉시 봉인은 숫자 대신 먹으로 흩어짐
     }
     if (Boss.onSeal(poly)) hits++;               // 묵귀의 핵: 거대 봉인진으로만
-    else if (Boss.hittable() && pointInPoly(Boss.b.x, Boss.b.y, poly)) { Boss.hurt(dmg * (great ? EVO.great.bossMul : 1)); hits++; }
+    else if (Boss.hittable() && Boss.inside(poly)) { Boss.hurt(dmg * (great ? EVO.great.bossMul : 1)); hits++; }
     const lvB = Game.abil.burst || 0;             // 터지는 봉인진: 바깥 고리로 충격파
     if (lvB) {
       const W2 = ABIL.burst.width[lvB], ring = poly.concat([poly[0]]), c = centroidOf(poly), bb2 = bboxOf(poly, W2 + 20);
@@ -308,7 +308,7 @@ const Talismans = (() => {
       }
     }
     let hits = hitList.length;
-    if (Boss.hittable() && distToPolyline(Boss.b.x, Boss.b.y, line) < width + Boss.b.r) { Boss.hurt(dmg); hits++; }
+    if (Boss.hittable() && Boss.lineHit(line, width)) { Boss.hurt(dmg); hits++; }
     Hazards.cutByLine(line, width);
 
     const thick = brushSize() + (lvC >= 3 ? 1 : 0);
@@ -395,7 +395,7 @@ const Talismans = (() => {
       }
     }
     if (lvP) FX.alongLine(ring, 30, PAL.Y, -50, 0.4);
-    if (Boss.hittable() && pointInPoly(Boss.b.x, Boss.b.y, poly)) { Boss.ropeHit(CFG.talisman.ropeBossFreeze + ABIL.rope.dur[lv] * 0.4); hits++; }
+    if (Boss.hittable() && Boss.inside(poly)) { Boss.ropeHit(CFG.talisman.ropeBossFreeze + ABIL.rope.dur[lv] * 0.4); hits++; }
     Hazards.cutByPoly(poly);
     effects.push({kind: 'rope', age: 0, life: dur, img: ropeImage(poly, lv), flash: renderStroke(poly, PAL.white, PAL.cream, 2, true)});
     if (hits >= 5) FX.shake(2);
@@ -425,7 +425,7 @@ const Talismans = (() => {
     }
     if (Boss.hittable()) {
       const b = Boss.b;
-      if (pointInPoly(b.x, b.y, poly) || distToPolyline(b.x, b.y, ring) < blast + b.r) { Boss.hurt((T.bombDmg + T.bombBlastDmg) * mul); hits++; }
+      if (Boss.inside(poly) || Boss.lineHit(ring, blast)) { Boss.hurt((T.bombDmg + T.bombBlastDmg) * mul); hits++; }
     }
     Hazards.cutByPoly(poly);
     // 연출: 삼각형이 주황으로 번쩍 → 세 겹 폭발 고리 + 불꽃
@@ -471,7 +471,7 @@ const Talismans = (() => {
       if (x < bb.x0 || x > bb.x1 || y < bb.y0 || y > bb.y1 || EN.dead[i]) continue;
       if (distToPolyline(x, y, e.line) < e.width + EN.r[i]) hurtEnemy(i, e.dmg * (EN.type[i] === ETYPE.GIANT ? CFG.talisman.slashGiantMul : 1), PAL.soul);
     }
-    if (Boss.hittable() && distToPolyline(Boss.b.x, Boss.b.y, e.line) < e.width + Boss.b.r) Boss.hurt(e.dmg);
+    if (Boss.hittable() && Boss.lineHit(e.line, e.width)) Boss.hurt(e.dmg);
     const size = brushSize();
     effects.push({kind: 'slash', age: 0, life: 0.3, ink: renderStroke(e.line, PAL.soul3, PAL.soul2, size, false), white: renderStroke(e.line, PAL.soul, PAL.white, size, false)});
     FX.alongLine(e.line, 12, PAL.soul, 40, 0.3);
@@ -520,7 +520,7 @@ const Talismans = (() => {
         if (bossBurnCd <= 0) bossBurnN = 0;
         if (Boss.hittable() && bossBurnN < CFG.trail.maxStack) {
           const b = Boss.b;
-          const inside = m.line ? distToPolyline(b.x, b.y, m.line) < m.width + b.r : pointInPoly(b.x, b.y, m.poly);
+          const inside = m.line ? Boss.lineHit(m.line, m.width) : Boss.inside(m.poly);
           if (inside) { Boss.hurt(dmg, true); if (bossBurnN++ === 0) bossBurnCd = 0.24; }
         }
       }
@@ -558,7 +558,7 @@ const Talismans = (() => {
           FX.burst(p.x, p.y, 3, [PAL.Y, PAL.red], 40, 0.25);
         }
       }
-      if (Boss.hittable() && guardBossCd <= 0 && Math.hypot(Boss.b.x - p.x, Boss.b.y - p.y) < Boss.b.r + 4) { Boss.hurt(dmg, true); guardBossCd = 0.45; }
+      if (Boss.hittable() && guardBossCd <= 0 && Boss.pointHit(p.x, p.y, 4)) { Boss.hurt(dmg, true); guardBossCd = 0.45; }
     }
     if (Game.evo.raijin && (raijinT -= dt) <= 0) { raijinT = EVO.raijin.every; raijinStrike(t); }
   }
@@ -577,7 +577,7 @@ const Talismans = (() => {
         if (n > bestN) { bestN = n; best = i; }
       }
       tx = EN.x[best]; ty = EN.y[best];
-    } else if (Boss.hittable() && Math.hypot(Boss.b.x - P.x, Boss.b.y - P.y) < R.range * 1.3) { tx = Boss.b.x; ty = Boss.b.y; }
+    } else if (Boss.hittable() && Math.hypot(Boss.b.x - P.x, Boss.b.y - P.y) < R.range * 1.3) { const h = Boss.hitbox(); tx = h.cx; ty = h.cy; }
     else return;
     const hit = [];
     for (let i = 0; i < EN.n; i++) {
@@ -585,7 +585,7 @@ const Talismans = (() => {
       hit.push(i);
       if (!hurtEnemy(i, R.dmg, PAL.J)) EN.shock[i] = CFG.talisman.thunderShock;
     }
-    if (Boss.hittable() && Math.hypot(Boss.b.x - tx, Boss.b.y - ty) < R.radius + Boss.b.r) Boss.hurt(R.dmg);
+    if (Boss.hittable() && Boss.pointHit(tx, ty, R.radius)) Boss.hurt(R.dmg);
     // 곁가지 번개
     let from = {x: tx, y: ty};
     for (let k = 0; k < R.chain; k++) {

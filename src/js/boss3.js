@@ -119,10 +119,12 @@ const BossMukgwi = (() => {
     }
     touch(onTouch);
   }
+  // 1·2단계: 몸 (스프라이트에 맞춘 타원), 3단계: 핵 (작은 원)
+  const hitbox = () => b.phase === 3 ? {cx: b.x, cy: b.y, rx: b.r, ry: b.r} : spriteHitbox(b, 'mukgwi', C().hit);
   function touch(onTouch) {
     if (b.phase !== 1 || b.alpha < 0.5) return;
-    const P = Game.player, d = Math.hypot(P.x - b.x, P.y - 6 - b.y);
-    if (d < b.r + CFG.player.radius) onTouch(b);
+    const h = hitbox();
+    if (touchesPlayer(h.cx, h.cy, h.rx * 0.85, h.ry * 0.85)) onTouch(b);
   }
 
   // ---- 단계 전환
@@ -225,6 +227,6 @@ const BossMukgwi = (() => {
     else drawBossBar(g, `묵귀 · ③ 핵 봉인 ${b.sealed} / ${S.core.seals}`, 1 - b.sealed / S.core.seals, PAL.red, PAL.red3);
   }
 
-  return {name: '묵귀', spawn, update, hurt, ropeHit, onSeal, draw, drawOver, drawHud, alive, hittable,
+  return {name: '묵귀', hitbox, spawn, update, hurt, ropeHit, onSeal, draw, drawOver, drawHud, alive, hittable,
     clear() { b = null; arena = null; }, get b() { return b; }, get arena() { return arena; }};
 })();

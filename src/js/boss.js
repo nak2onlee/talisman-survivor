@@ -28,8 +28,25 @@ const Boss = (() => {
     clear() { BossDoltal.clear(); BossShadow.clear(); BossMukgwi.clear(); cur = null; },
     get b() { return cur ? cur.b : null; },
     get name() { return cur ? cur.name : ''; },
+    // ---- 판정 타원 (스프라이트에 맞춘 것): {cx, cy, rx, ry}
+    hitbox() { return cur && cur.b ? (cur.hitbox ? cur.hitbox() : {cx: cur.b.x, cy: cur.b.y, rx: cur.b.r, ry: cur.b.r}) : null; },
+    // 선(일필·뇌부 등)이 판정 타원에 pad만큼 가까이 닿았나: 세로를 늘려 원으로 바꾼 뒤 거리 계산
+    lineHit(line, pad) {
+      const h = this.hitbox(); if (!h) return false;
+      const k = h.rx / h.ry, pts = line.map(p => ({x: p.x, y: h.cy + (p.y - h.cy) * k}));
+      return distToPolyline(h.cx, h.cy, pts) < h.rx + pad;
+    },
+    // 점이 판정 타원에서 pad 안에 있나
+    pointHit(x, y, pad = 0) { const h = this.hitbox(); if (!h) return false; const ex = (x - h.cx) / (h.rx + pad), ey = (y - h.cy) / (h.ry + pad); return ex * ex + ey * ey < 1; },
+    // 닫힌 도형(봉인진·금줄·폭부) 안에 몸 가운데가 들어갔나
+    inside(poly) { const h = this.hitbox(); return !!h && pointInPoly(h.cx, h.cy, poly); },
   };
 })();
+// 스프라이트 크기에 대한 비율로 정한 판정 타원
+function spriteHitbox(b, sprite, hit) {
+  const sp = SPR[sprite].spec;
+  return {cx: b.x, cy: b.y + sp.h * hit.oy, rx: sp.w * hit.rx, ry: sp.h * hit.ry};
+}
 
 // 화면 위쪽 보스 체력 막대 (모든 보스 공통)
 function drawBossBar(g, name, f, color = PAL.red, hi = PAL.red3) {
@@ -133,9 +150,10 @@ const BossDoltal = (() => {
     b.x = clamp(b.x, b.r, w - b.r); b.y = clamp(b.y, b.r, h - b.r);
     touch(onTouch);
   }
+  const hitbox = () => spriteHitbox(b, 'boss', CFG.boss.hit);
   function touch(onTouch) {
-    const P = Game.player, d = Math.hypot(P.x - b.x, P.y - 4 - b.y);
-    if (d < b.r + CFG.player.radius && b.freeze <= 0) onTouch(b);
+    const h = hitbox();
+    if (b.freeze <= 0 && touchesPlayer(h.cx, h.cy, h.rx * 0.85, h.ry * 0.85)) onTouch(b);   // 몸에 닿으면 (가장자리는 조금 너그럽게)
   }
 
   // 피해. quiet = 지속 피해 (숫자를 작게, 소리 생략)
@@ -201,5 +219,5 @@ const BossDoltal = (() => {
   }
   // 화면 위쪽 체력 막대
   function drawHud(g) { if (b) drawBossBar(g, '돌탈 수문장', b.hp / b.maxHp); }
-  return {name: '돌탈 수문장', spawn, update, hurt, ropeHit, draw, drawHud, alive, clear() { b = null; }, get b() { return b; }};
+  return {name: '돌탈 수문장', hitbox, spawn, update, hurt, ropeHit, draw, drawHud, alive, clear() { b = null; }, get b() { return b; }};
 })();

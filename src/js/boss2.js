@@ -135,7 +135,8 @@ const BossShadow = (() => {
         const len = S.slashLen * b.prog;
         for (const l of b.lines) {
           const ex = b.x + Math.cos(l.a) * len, ey = b.y + Math.sin(l.a) * len;
-          if (distToPolyline(P.x, P.y - 6, [{x: b.x, y: b.y}, {x: ex, y: ey}]) < S.hitWidth + CFG.player.radius) Game.hurtPlayer();
+          const hb = playerHitbox();
+          if (distToPolyline(hb.x, hb.y, [{x: b.x, y: b.y}, {x: ex, y: ey}]) < S.hitWidth + (hb.rx + hb.ry) / 2) Game.hurtPlayer();
         }
         if (b.t <= 0) {
           Sfx.mimicHit(); FX.shake(2);
@@ -164,10 +165,11 @@ const BossShadow = (() => {
       FX.particle(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.8, Math.cos(a) * 20, Math.sin(a) * 20 - 10, 0.5, k % 2 ? PAL.Q : PAL.U);
     }
   }
+  const hitbox = () => spriteHitbox(b, 'shadow', C().hit);
   function touch(onTouch) {
     if (b.alpha < 0.5 || b.freeze > 0) return;
-    const P = Game.player, d = Math.hypot(P.x - b.x, P.y - 4 - b.y);
-    if (d < b.r + CFG.player.radius) onTouch(b);
+    const h = hitbox();
+    if (touchesPlayer(h.cx, h.cy, h.rx * 0.85, h.ry * 0.85)) onTouch(b);
   }
 
   // ---- 피해
@@ -279,6 +281,6 @@ const BossShadow = (() => {
   }
   function drawHud(g) { if (b) drawBossBar(g, '스승의 그림자', b.hp / b.maxHp, PAL.U, PAL.P); }
 
-  return {name: '스승의 그림자', spawn, update, hurt, ropeHit, draw, drawUnder, drawHud, alive, hittable,
+  return {name: '스승의 그림자', hitbox, spawn, update, hurt, ropeHit, draw, drawUnder, drawHud, alive, hittable,
     clear() { b = null; }, get b() { return b; }};
 })();

@@ -30,6 +30,11 @@ const ACTS = {
 ACTS[4] = {name: '무한 모드', place: '끝나지 않는 밤', unlocked: ['slash', 'rope', 'seal', 'thunder', 'bomb'], newTalismans: [],
   ring: ['요괴 무리가 둘러싼다!', '크게 그려 한꺼번에 쓸어버려라'],
   boss: ['보스가 돌아왔다', '더 강해졌다'], defeat: ['다시 쓰러뜨렸다', '요괴는 끝없이 몰려온다'], clear: '', hints: []};
+// 보스 몸에 맞는 범위: 발밑 위쪽, 다리·치마를 덮는 타원 (큰 보스가 닿아 보이면 맞도록).
+// 일반 요괴와 먹물 탄은 예전처럼 발밑 작은 원 (CFG.player.radius)
+function playerHitbox() { const P = Game.player, h = CFG.player.hurt; return {x: P.x, y: P.y - h.up, rx: h.rx, ry: h.ry}; }
+// 타원 (cx, cy, rx, ry)이 주인공 범위에 닿았나
+function touchesPlayer(cx, cy, rx, ry) { const h = playerHitbox(), ex = (h.x - cx) / (rx + h.rx), ey = (h.y - cy) / (ry + h.ry); return ex * ex + ey * ey < 1; }
 const LAST_ACT = 3;          // 본편의 마지막 막
 const ENDLESS = 4;
 
@@ -549,7 +554,7 @@ const Game = {
 
     this.updateSpawns(wdt);
     Events.update(wdt, this);
-    EN.update(wdt, P.x, P.y - 6, () => this.hurtPlayer());
+    EN.update(wdt, P.x, P.y - 6, () => this.hurtPlayer());     // 일반 요괴는 발밑 작은 원으로 (떼로 몰려도 너무 자주 맞지 않게)
     Boss.update(wdt, () => this.hurtPlayer());
     Hazards.update(wdt, P);
     Talismans.update(wdt);

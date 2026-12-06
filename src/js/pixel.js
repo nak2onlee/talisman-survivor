@@ -203,6 +203,12 @@ function pxCircle(g, cx, cy, r, color, size = 1) {
     if (err < 0) err += 2 * y + 1; else { x--; err += 2 * (y - x) + 1; }
   }
 }
+// 타원 테두리 (판정 범위 표시 등)
+function pxEllipse(g, cx, cy, rx, ry, color) {
+  g.fillStyle = color;
+  const n = Math.max(16, Math.round((rx + ry) * 2));
+  for (let k = 0; k < n; k++) { const a = k / n * TAU; g.fillRect(Math.round(cx + Math.cos(a) * rx), Math.round(cy + Math.sin(a) * ry), 1, 1); }
+}
 // 점선 원 (경고 표시 등)
 function pxDashCircle(g, cx, cy, r, color, phase = 0) {
   const n = Math.max(12, Math.round(r * 0.9));
