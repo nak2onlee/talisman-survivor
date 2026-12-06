@@ -499,7 +499,7 @@ const Game = {
   // ---------- 업데이트
   update(dt) {
     this.realTime += dt;
-    Music.setPaused(this.state === 'levelup' || this.state === 'pause');   // 레벨업·메뉴: 페이드아웃하며 멈춤
+    Music.setPaused(this.state === 'levelup' || this.state === 'pause' || this.state === 'story');   // 레벨업·메뉴·스토리 장면: 페이드아웃하며 멈춤
     Music.tick();
     UI.update(dt);
     if (this.banner) { this.banner.t += dt; if (this.banner.t > this.banner.life) this.banner = null; }

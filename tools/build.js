@@ -87,6 +87,14 @@ if (fs.existsSync(spriteDir)) {
 
 // ---- 2-1) 배경음악: audio/*.mp3 → 128kbps로 다시 인코딩 (ffmpeg가 있으면, 표지 그림·태그 제거) → base64
 // 다시 인코딩한 파일은 build/audio에 두고, 원본이 바뀌었을 때만 새로 만든다. ffmpeg가 없으면 원본을 그대로 넣는다.
+// music.js의 MUSIC_TRACKS를 읽어, 곡 끝까지 틀지 않는 곡(playToEnd: false)은 반복 구간 끝 직후에서 잘라 용량을 줄인다
+const musicTracks = (() => {
+  try {
+    const src = read(path.join(SRC, 'js', 'music.js'));
+    const m = src.match(/const MUSIC_TRACKS = (\{[\s\S]*?\n\});/);
+    return m ? require('vm').runInNewContext('(' + m[1] + ')') : {};
+  } catch (e) { return {}; }
+})();
 const audio = {};
 const audioDir = path.join(ROOT, 'audio');
 if (fs.existsSync(audioDir)) {
@@ -94,18 +102,21 @@ if (fs.existsSync(audioDir)) {
   fs.mkdirSync(cacheDir, {recursive: true});
   for (const f of fs.readdirSync(audioDir)) {
     if (!/\.(mp3|ogg|m4a|wav)$/i.test(f)) continue;
-    const name = path.basename(f).replace(/\.[^.]+$/, ''), src = path.join(audioDir, f), cached = path.join(cacheDir, name + '.mp3');
+    const name = path.basename(f).replace(/\.[^.]+$/, ''), src = path.join(audioDir, f);
+    const t = musicTracks[name], cut = t && t.playToEnd === false && t.loop ? +(t.loop[1] + 0.5).toFixed(2) : null;
+    const cached = path.join(cacheDir, `${name}${cut ? '-' + cut : ''}.mp3`);   // 자르는 길이가 바뀌면 다시 만듦
     let file = src;
     try {
       if (!fs.existsSync(cached) || fs.statSync(cached).mtimeMs < fs.statSync(src).mtimeMs) {
-        execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', src, '-map', '0:a', '-c:a', 'libmp3lame', '-b:a', '128k', '-map_metadata', '-1', cached]);
+        execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', src, '-map', '0:a', ...(cut ? ['-t', String(cut)] : []),
+          '-c:a', 'libmp3lame', '-b:a', '128k', '-map_metadata', '-1', cached]);
       }
       file = cached;
     } catch (e) { console.log(`  (ffmpeg가 없어 audio/${f} 원본을 그대로 넣습니다)`); }
     const ext = path.extname(file).toLowerCase();
     const mime = {'.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.wav': 'audio/wav'}[ext];
     audio[name] = `data:${mime};base64,` + fs.readFileSync(file).toString('base64');
-    console.log(`배경음악: audio/${f} 넣음 (${(fs.statSync(file).size / 1024).toFixed(0)} KB)`);
+    console.log(`배경음악: audio/${f} 넣음 (${(fs.statSync(file).size / 1024).toFixed(0)} KB${cut ? `, ${cut}초 뒤는 안 쓰므로 잘라 냄` : ''})`);
   }
 }
 

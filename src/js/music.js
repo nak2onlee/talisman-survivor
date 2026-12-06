@@ -2,7 +2,8 @@
 /* =========================================================================
    music.js — 배경음악
    ■ 곡: audio/<이름>.mp3 (빌드하면 HTML 안에 들어감). 곡마다 반복 구간을 정한다.
-     처음부터 끝까지 한 번 재생하고, 그 뒤로는 반복 구간만 계속 반복한다.
+     playToEnd: true  → 처음부터 곡 끝까지 한 번 재생한 뒤, 반복 구간만 계속 반복 (1막)
+     playToEnd: false → 처음부터 재생하다 반복 구간 끝에 닿으면 반복 시작으로 돌아감. 곡 끝 마무리는 안 틂 (2막)
      구간이 넘어가는 곳(곡 끝 → 반복 시작, 반복 끝 → 반복 시작)마다 30ms 크로스페이드로 이어 붙인다.
    ■ 상황(막, 보스전) → 곡: MUSIC_PLAN. 보스 음악이 생기면 boss1: 'bgm_boss1'처럼 곡 이름만 넣으면 된다.
      같은 곡이 이어지는 상황이면 끊지 않고 그대로 재생한다.
@@ -11,13 +12,14 @@
    개발 중(src/index.html)에는 파일을 직접 불러오므로 로컬 서버로 열어야 들린다 (file://에서는 브라우저가 막음).
    ========================================================================= */
 const MUSIC_TRACKS = {
-  bgm_act1: {loop: [56.13, 114.65]},          // 반복 구간 (초)
+  bgm_act1: {loop: [56.13, 114.65], playToEnd: true},     // 반복 구간 (초)
+  bgm_act2: {loop: [83.85, 160.89], playToEnd: false},
 };
 // 상황 → 곡 이름. 다른 상황 이름을 쓰면 그 상황을 따라감. null = 음악 없음
 const MUSIC_PLAN = {
   act1: 'bgm_act1',
   boss1: 'act1',          // 보스 음악이 아직 없어서 1막 음악을 그대로 이어감
-  act2: null, boss2: 'act2',
+  act2: 'bgm_act2', boss2: 'act2',
   act3: null, boss3: 'act3',
   endless: null,
 };
@@ -85,13 +87,13 @@ const Music = (() => {
   }
   // phase: 'intro'(처음 한 번, 곡 끝까지) / 'loop'(반복 구간). pos: 곡 안의 위치(초)
   function startAt(phase, pos, fadeIn) {
-    const [ls, le] = MUSIC_TRACKS[cur.track].loop, len = buffers[cur.track].duration;
+    const T = MUSIC_TRACKS[cur.track], [ls, le] = T.loop, len = buffers[cur.track].duration;
     const now = ac.currentTime + 0.03;
     cur.gain = ac.createGain();               // 이어 재생마다 새 음량 마디 (멈추며 사라지는 소리와 섞이지 않게)
     cur.gain.connect(out);
     if (fadeIn) { cur.gain.gain.setValueAtTime(0, now); cur.gain.gain.linearRampToValueAtTime(1, now + FADE); }
     else cur.gain.gain.setValueAtTime(1, now);
-    let end = phase === 'intro' ? len : le;
+    let end = phase === 'intro' && T.playToEnd ? len : le;    // 첫 재생: 곡 끝까지 또는 반복 구간 끝까지
     if (pos >= end - XF * 2) { phase = 'loop'; pos = ls; end = le; }
     cur.segs = [];
     seg(now, pos, end, phase, false);
