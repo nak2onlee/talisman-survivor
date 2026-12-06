@@ -160,7 +160,7 @@ const CFG = {
   boss: {
     hp: 260,
     speed: 20,
-    r: 17,
+    r: 36,
     patternGap: [3.6, 2.6],        // 패턴 사이 간격 (체력 절반 이하에서 짧아짐)
     telegraph: 1.0,                // 돌진 예고 시간
     chargeSpeed: 270,
@@ -176,7 +176,7 @@ const CFG = {
   shadow: {
     hp: 480,
     speed: 30,
-    r: 11,
+    r: 24,
     keep: 115,                     // 주인공과 이 정도 거리를 두고 맴돎
     patternGap: [2.6, 1.8],
     fade: 0.55,                    // 순간이동: 사라지는 시간
@@ -293,7 +293,7 @@ const SPRITE_SPECS = {
   hero:   {w: 48, h: 64, anims: {down: [0], up: [1], side: [2]}, fps: {}},
   jabgwi: {w: 12, h: 12, anims: {move: [0, 1]}, fps: {move: 4}},
   giant:  {w: 32, h: 32, anims: {move: [0, 1]}, fps: {move: 3}},
-  boss:   {w: 48, h: 48, anims: {move: [0, 1], charge: [2], summon: [3]}, fps: {move: 3, charge: 1, summon: 1}},
+  boss:   {w: 96, h: 96, anims: {move: [0, 1], charge: [2], summon: [3]}, fps: {move: 3, charge: 1, summon: 1}},
   swarm:   {w: 10, h: 10, anims: {move: [0, 1]}, fps: {move: 6}},
   charger: {w: 16, h: 16, anims: {move: [0, 1], windup: [2], dash: [3]}, fps: {move: 5, windup: 1, dash: 1}},
   spitter: {w: 14, h: 14, anims: {move: [0, 1], spit: [2]}, fps: {move: 3, spit: 1}},
@@ -302,5 +302,5 @@ const SPRITE_SPECS = {
   chunk:   {w: 48, h: 48, anims: {move: [0, 1], broken: [2, 3]}, fps: {move: 3, broken: 4}},
   mukgwi:  {w: 128, h: 128, anims: {move: [0, 1], cast: [2], split: [3]}, fps: {move: 2, cast: 1, split: 1}},
   core:    {w: 36, h: 36, anims: {move: [0, 1]}, fps: {move: 4}},
-  shadow:  {w: 32, h: 40, anims: {move: [0, 1], cast: [2]}, fps: {move: 2, cast: 1}},
+  shadow:  {w: 80, h: 100, anims: {move: [0, 1], cast: [2]}, fps: {move: 2, cast: 1}},
 };

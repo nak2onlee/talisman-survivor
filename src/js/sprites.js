@@ -139,9 +139,9 @@ function giantFrame(f) {
   return p.canvas();
 }
 
-// ---------- 돌탈 수문장 (48×48): 탈을 쓴 돌 장승
+// ---------- 돌탈 수문장 (96×96, 설계 48×48 × 2): 탈을 쓴 돌 장승
 function bossFrame(mode, f) {
-  const p = painter(48, 48), bob = mode === 'move' && f ? 1 : 0;
+  const p = painter(48, 48, 2), bob = mode === 'move' && f ? 1 : 0;
   const arms = mode === 'summon' ? -10 : mode === 'charge' ? 4 : 0;
   p.rect(12, 18 + bob, 24, 26, 'C');                     // 돌 몸통
   p.ellipse(24, 44, 14, 4, 'A');                          // 받침돌
@@ -159,6 +159,9 @@ function bossFrame(mode, f) {
   p.rect(12, 9 + bob, 3, 2, 'R'); p.rect(33, 9 + bob, 3, 2, 'R');    // 볼연지
   p.ellipse(6, 30 + arms + bob, 5, 9, 'C'); p.ellipse(42, 30 + arms + bob, 5, 9, 'C');   // 팔
   p.ellipse(6, 38 + arms + bob, 4, 3, 'A'); p.ellipse(42, 38 + arms + bob, 4, 3, 'A');
+  p.speckle('C', 'c', 0.08, 5); p.speckle('C', 'a', 0.04, 6); p.speckle('A', 'a', 0.1, 7); p.speckle('c', 'C', 0.05, 8);   // 돌 질감
+  p.rim('C', 'c'); p.rim('M', 'a');
+  for (const [x, y] of [[15, 26], [31, 33], [20, 38], [28, 24]]) p.line(x, y + bob, x + 2.5, y + 1.5 + bob, 'a', 1);           // 금
   p.outline();
   return p.canvas();
 }
@@ -206,9 +209,9 @@ function spitterFrame(mode, f) {
   return p.canvas();
 }
 
-// ---------- 스승의 그림자 (32×40): 갓 쓴 노인의 모습을 한 먹 그림자. 흰 수염과 붉은 눈만 또렷함
+// ---------- 스승의 그림자 (80×100, 설계 32×40 × 2.5): 갓 쓴 노인의 모습을 한 먹 그림자. 흰 수염과 붉은 눈만 또렷함
 function shadowFrame(mode, f) {
-  const p = painter(32, 40), sway = mode === 'move' ? f : 0;
+  const p = painter(32, 40, 2.5), sway = mode === 'move' ? f : 0;
   // 도포 (아래로 갈수록 퍼지고 끝이 먹물처럼 흩어짐)
   for (let y = 15; y < 38; y++) {
     const half = 6 + (y - 15) * 0.32;
@@ -229,6 +232,7 @@ function shadowFrame(mode, f) {
     p.rect(23, 26 - sway, 1, 7, 'B');                                  // 늘어뜨린 붓
   }
   for (const [x, y] of [[9, 30], [22, 27], [13, 35], [20, 33]]) p.set(x, y, 'U');   // 보랏빛 먹 반짝임
+  p.speckle('Q', 'q', 0.05, 9); p.speckle('Q', 'I', 0.05, 10); p.rim('Q', 'q');          // 먹이 일렁이는 질감
   p.outline();
   return p.canvas();
 }
