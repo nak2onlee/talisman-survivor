@@ -181,7 +181,7 @@ const Game = {
   skipTo(n) {
     for (let a = 1; a < n; a++) {
       this.act = a; this.unlocked = ACTS[a].unlocked.slice();
-      const lv = a === 1 ? 8 : a === 2 ? 15 : 22;   // 자동 플레이로 잰 막 끝 레벨 (design.md 부록)
+      const lv = a === 1 ? 8 : a === 2 ? 16 : 24;   // 자동 플레이로 잰 막 끝 레벨 (design.md 부록)
       while (this.level < lv) { this.level++; Upgrades.apply(this, pick(Upgrades.roll(this, this.unlocked))); }
       this.kills += a * 400;
     }
@@ -325,8 +325,8 @@ const Game = {
   },
 
   // ---------- 경험치·레벨업
-  gainXp(v) {
-    this.xp += v; this.score += v;
+  gainXp(v, s = v) {
+    this.xp += v; this.score += Math.round(s);
     while (this.xp >= CFG.xpNeed(this.level)) { this.xp -= CFG.xpNeed(this.level); this.level++; this.pendingLevels++; }
   },
   openLevelUp() {
@@ -592,7 +592,7 @@ const Game = {
     Talismans.update(wdt);
     Talismans.updateGuard(wdt, this.time);
     const range = this.bossDefeated ? 9999 : CFG.orb.pickup + ABIL.magnet.range[this.abil.magnet];
-    Orbs.update(wdt, P, range, v => this.gainXp(v));
+    Orbs.update(wdt, P, range, (v, s) => this.gainXp(v, s));
     HealItems.update(wdt, P);
     EN.compact();
     Orbs.merge(this.cam.x, this.cam.y);

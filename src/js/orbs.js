@@ -10,19 +10,18 @@ const Orbs = (() => {
   // 막마다 혼의 양 배율 (CFG.acts[막].xpMul). muted: 보스 처치로 흩어지는 요괴는 혼을 남기지 않음
   function drop(x, y, value) {
     if (api.muted) return;
-    const mul = (CFG.acts[Game.act] && CFG.acts[Game.act].xpMul) || 1;
-    if (mul !== 1) value = Math.max(1, Math.round(value * mul));
-    list.push({x: x + rand(-3, 3), y: y + rand(-3, 3), v: value, vx: rand(-20, 20), vy: rand(-30, -10), pull: false, t: 0});
+    const mul = (CFG.acts[Game.act] && CFG.acts[Game.act].xpMul) || 1;   // v: 경험치 (소수 가능), s: 점수 (배율 없이)
+    list.push({x: x + rand(-3, 3), y: y + rand(-3, 3), v: value * mul, s: value, vx: rand(-20, 20), vy: rand(-30, -10), pull: false, t: 0});
   }
   // 구슬이 너무 많으면 화면 밖 구슬들을 하나로 합침 (성능 유지)
   function merge(cx, cy) {
     if (list.length <= CFG.orb.maxOnField) return;
     const off = list.filter(o => !o.pull && (o.x < cx - 20 || o.y < cy - 20 || o.x > cx + W + 20 || o.y > cy + H + 20));
     if (off.length < 2) return;
-    let sum = 0, mx = 0, my = 0;
-    for (const o of off) { sum += o.v; mx += o.x; my += o.y; o.gone = true; }
+    let sum = 0, ss = 0, mx = 0, my = 0;
+    for (const o of off) { sum += o.v; ss += o.s; mx += o.x; my += o.y; o.gone = true; }
     list = list.filter(o => !o.gone);
-    list.push({x: mx / off.length, y: my / off.length, v: sum, vx: 0, vy: 0, pull: false, t: 1});
+    list.push({x: mx / off.length, y: my / off.length, v: sum, s: ss, vx: 0, vy: 0, pull: false, t: 1});
   }
   function update(dt, p, range, onCollect) {
     if (comboT > 0) comboT -= dt; else combo = 0;
@@ -47,7 +46,7 @@ const Orbs = (() => {
         o.gone = true;
         combo++; comboT = 0.5;
         Sfx.orb(combo);
-        onCollect(o.v);
+        onCollect(o.v, o.s);
       }
     }
     if (list.some(o => o.gone)) list = list.filter(o => !o.gone);
@@ -56,7 +55,7 @@ const Orbs = (() => {
     for (const o of list) {
       const sx = Math.round(o.x - cx), sy = Math.round(o.y - cy + Math.sin(t * 5 + o.x) * 1);
       if (sx < -8 || sy < -8 || sx > W + 8 || sy > H + 8) continue;
-      const img = o.v >= 5 ? ICON.orbBig : ICON.orb;
+      const img = o.s >= 5 ? ICON.orbBig : ICON.orb;
       g.drawImage(img, sx - (img.width >> 1), sy - (img.height >> 1));
     }
   }
