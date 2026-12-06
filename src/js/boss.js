@@ -28,6 +28,8 @@ const Boss = (() => {
     clear() { BossDoltal.clear(); BossShadow.clear(); BossMukgwi.clear(); cur = null; },
     get b() { return cur ? cur.b : null; },
     get name() { return cur ? cur.name : ''; },
+    // 디버그: 바로 쓰러뜨리기 (단계가 있는 보스도 끝까지)
+    debugKill() { if (!cur || !cur.b) return; if (cur.kill) cur.kill(); else { cur.b.hp = 1; cur.b.alpha = 1; cur.hurt(9999); } },
     // ---- 판정 타원 (스프라이트에 맞춘 것): {cx, cy, rx, ry}
     hitbox() { return cur && cur.b ? (cur.hitbox ? cur.hitbox() : {cx: cur.b.x, cy: cur.b.y, rx: cur.b.r, ry: cur.b.r}) : null; },
     // 선(일필·뇌부 등)이 판정 타원에 pad만큼 가까이 닿았나: 세로를 늘려 원으로 바꾼 뒤 거리 계산

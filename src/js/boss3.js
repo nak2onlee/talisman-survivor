@@ -227,6 +227,6 @@ const BossMukgwi = (() => {
     else drawBossBar(g, `묵귀 · ③ 핵 봉인 ${b.sealed} / ${S.core.seals}`, 1 - b.sealed / S.core.seals, PAL.red, PAL.red3);
   }
 
-  return {name: '묵귀', hitbox, spawn, update, hurt, ropeHit, onSeal, draw, drawOver, drawHud, alive, hittable,
+  return {name: '묵귀', kill: () => b && die(), hitbox, spawn, update, hurt, ropeHit, onSeal, draw, drawOver, drawHud, alive, hittable,
     clear() { b = null; arena = null; }, get b() { return b; }, get arena() { return arena; }};
 })();

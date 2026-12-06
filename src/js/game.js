@@ -78,7 +78,7 @@ const Game = {
   },
   saveSettings() { Store.set('settings', this.settings); Sfx.setVolume(this.settings.sfx / 10); Music.setVolume(this.settings.bgm / 10); },
   // 지금 상황의 배경음악 이름 (music.js의 MUSIC_PLAN)
-  musicKey(boss = false) { return this.act === ENDLESS ? 'endless' : `${boss ? 'boss' : 'act'}${this.act}`; },
+  musicKey(boss = false) { return this.act === ENDLESS ? (boss ? 'boss_endless' : 'endless') : `${boss ? 'boss' : 'act'}${this.act}`; },
 
   actCfg() { return CFG.acts[this.act]; },
   globalT() { return this.actCfg().start + this.t; },        // 게임 전체 시간 (HUD 표시, 요괴 체력)
@@ -263,7 +263,7 @@ const Game = {
         const kind = A.endlessBosses[this.bossCycle % A.endlessBosses.length], mul = 1 + A.endlessBossHpUp * this.bossCycle;
         this.bossSpawned = true; this.bossCycle++;
         Boss.spawn(kind, this.player.x, this.player.y, mul);
-        Music.request('endless');
+        Music.request(this.musicKey(true), true, 0.5);   // 보스 음악: 지금 음악을 0.5초 줄이고 처음부터
         this.banner = {text: `${Boss.name} 귀환`, sub: `체력 ×${mul.toFixed(1)} · ${this.bossCycle}번째 보스`, t: 0, life: 3, color: PAL.P};
       }
       return;
@@ -271,11 +271,12 @@ const Game = {
     if (!this.bossSpawned && t >= A.bossAt) {
       this.bossSpawned = true;
       Boss.spawn(this.act, this.player.x, this.player.y);
-      Music.request(this.musicKey(true));             // 보스 음악 (없으면 막 음악을 그대로 이어감)
+      Music.request(this.musicKey(true), true, 0.5);   // 보스 음악: 막 음악을 0.5초 줄이고 처음부터
       this.banner = {text: act.boss[0], sub: act.boss[1], t: 0, life: 3.2, color: this.act >= 2 ? PAL.P : PAL.red3};
     }
   },
   onBossDefeated() {
+    Music.stop(1.0);                                 // 보스 음악 1초 페이드아웃 → 스토리 장면·다음 막 음악으로
     if (this.act === ENDLESS) {                      // 무한 모드: 끝나지 않고 다음 보스를 기다림
       this.bossSpawned = false; this.nextBoss = this.t + this.actCfg().endlessBossEvery;
       this.banner = {text: '보스를 쓰러뜨렸다', sub: '요괴는 끝없이 몰려온다', t: 0, life: 2.5, color: PAL.cream};
@@ -489,7 +490,7 @@ const Game = {
     if (code === 'KeyK') { this.pendingLevels++; this.level++; }
     if (code === 'KeyB') { this.t = Math.max(this.t, this.actCfg().bossAt - 3); }
     if (code === 'KeyN' && !this.bossDefeated) {      // 이 막 바로 끝내기
-      if (Boss.alive()) { Boss.b.hp = 1; Boss.b.alpha = 1; Boss.hurt(9999); } else { this.bossSpawned = true; this.onBossDefeated(); }
+      if (Boss.alive()) Boss.debugKill(); else { this.bossSpawned = true; this.onBossDefeated(); }
     }
     if (code === 'KeyG') { this.god = !this.god; UI.cursorMsg(this.god ? '무적 켬' : '무적 끔', PAL.gold); }
     if (code === 'KeyL') this.exportDebugLog();

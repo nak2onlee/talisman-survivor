@@ -16,14 +16,15 @@ const MUSIC_TRACKS = {
   bgm_act1: {loop: [56.13, 114.65], playToEnd: true},     // 반복 구간 (초)
   bgm_act2: {loop: [83.85, 160.89], playToEnd: false},
   bgm_act3: {loop: [47.28, 136.37], introEnd: 192},       // 마무리 부분(192초 뒤)은 안 틂
+  bgm_boss: {loop: [26.22, 76.93], playToEnd: false},     // 보스 셋 공통
 };
 // 상황 → 곡 이름. 다른 상황 이름을 쓰면 그 상황을 따라감. null = 음악 없음
 const MUSIC_PLAN = {
   act1: 'bgm_act1',
-  boss1: 'act1',          // 보스 음악이 아직 없어서 1막 음악을 그대로 이어감
-  act2: 'bgm_act2', boss2: 'act2',
-  act3: 'bgm_act3', boss3: 'act3',
-  endless: null,
+  boss1: 'bgm_boss',       // 보스 셋 모두 같은 곡. 보스마다 다른 곡이 생기면 여기만 바꾸면 됨
+  act2: 'bgm_act2', boss2: 'bgm_boss',
+  act3: 'bgm_act3', boss3: 'bgm_boss',
+  endless: null, boss_endless: 'bgm_boss',
 };
 
 const Music = (() => {
@@ -122,24 +123,25 @@ const Music = (() => {
     }
     return cur.segs.length ? {phase: cur.segs[0].phase, pos: cur.segs[0].from} : {phase: 'intro', pos: 0};
   }
-  // 지금 소리를 0.3초 동안 줄이고 멈춤
-  function fadeOutNow() {
+  // 지금 소리를 dur초 동안 줄이고 멈춤 (기본 0.3초)
+  function fadeOutNow(dur = FADE) {
     const now = ac.currentTime, g = cur.gain.gain;
-    g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(0, now + FADE);
-    for (const s of cur.segs) { try { s.src.stop(now + FADE + 0.02); } catch (e) { /* 이미 멈춤 */ } }
+    g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(0, now + dur);
+    for (const s of cur.segs) { try { s.src.stop(now + dur + 0.02); } catch (e) { /* 이미 멈춤 */ } }
     cur.segs = [];
     cur.playing = false;
   }
 
   // ---- 바깥에서 쓰는 것
-  /** 상황에 맞는 곡. 같은 곡이 이미 나오고 있으면 그대로 이어감. force: 처음부터 다시 */
-  function request(key, force = false) {
+  /** 상황에 맞는 곡. 같은 곡이 이미 나오고 있으면 그대로 이어감. force: 처음부터 다시
+      fadeOut: 앞 곡을 줄이는 시간 (새 곡은 바로 처음부터 시작) */
+  function request(key, force = false, fadeOut = FADE) {
     const track = resolve(key);
-    if (!track) { stop(); return; }
+    if (!track) { stop(fadeOut); return; }
     if (!buffers[track]) { pending = {key, force}; return; }   // 아직 불러오는 중
     if (!ensure()) return;
     if (cur && cur.track === track && !force) { if (!cur.playing && !cur.paused) startAt('intro', 0, false); return; }
-    if (cur && cur.playing) fadeOutNow();
+    if (cur && cur.playing) fadeOutNow(fadeOut);
     cur = {track, gain: null, segs: [], nextAt: 0, playing: false, paused: null};
     startAt('intro', 0, false);
   }
@@ -149,10 +151,10 @@ const Music = (() => {
     if (p && cur.playing) { cur.paused = position(); fadeOutNow(); }
     else if (!p && !cur.playing && cur.paused) { const q = cur.paused; cur.paused = null; startAt(q.phase, q.pos, true); }
   }
-  function stop() {
+  function stop(fadeOut = FADE) {
     pending = null;
     if (!cur) return;
-    if (cur.playing) fadeOutNow();
+    if (cur.playing) fadeOutNow(fadeOut);
     cur = null;
   }
   function setVolume(v) { volume = v; if (out) out.gain.setTargetAtTime(v, ac.currentTime, 0.03); }
