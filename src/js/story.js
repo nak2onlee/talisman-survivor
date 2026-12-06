@@ -123,6 +123,23 @@ const Story = (() => {
     if (s.fadeOut) { s.fadeOut += dt; if (s.fadeOut > 0.5) skip(); }
   }
 
+  // 쓰러진 수문장 그림: 보스 그림 첫 프레임을 시계 방향으로 90° 눕히고 어둡게 한 뒤 금을 그음
+  function fallenGuardian() {
+    const S = SPR.boss, w = S.spec.w, h = S.spec.h;
+    const src = makeCanvas(w, h); src.getContext('2d').drawImage(S.sheet, 0, 0, w, h, 0, 0, w, h);
+    const dark = tinted(src, '#120e1a', 0.38);
+    const c = makeCanvas(h, w), g = c.getContext('2d');
+    g.translate(h, 0); g.rotate(Math.PI / 2); g.drawImage(dark, 0, 0);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    // 금 간 자국 (몸통을 가로지르는 꺾인 선)
+    const crack = (pts, col) => { for (let k = 1; k < pts.length; k++) plotLine(pts[k - 1][0], pts[k - 1][1], pts[k][0], pts[k][1], (x, y) => { g.fillStyle = col; g.fillRect(x, y, 1, 1); }); };
+    const cx = c.width / 2, cy = c.height / 2;
+    crack([[cx - 30, cy - 14], [cx - 24, cy - 4], [cx - 28, cy + 4], [cx - 20, cy + 14]], PAL.ink);
+    crack([[cx - 6, cy - 16], [cx - 2, cy - 6], [cx - 8, cy + 2], [cx - 2, cy + 10], [cx - 6, cy + 18]], PAL.ink);
+    crack([[cx + 10, cy - 12], [cx + 16, cy - 2], [cx + 12, cy + 8]], PAL.ink);
+    return c;
+  }
+
   // ---- 먹선이 그려지는 중인 꺾은선 (p: 0~1 진행)
   function inkLine(g, pts, p, color = PAL.ink, color2 = PAL.ink2, size = 2) {
     if (p <= 0 || pts.length < 2) return;
@@ -261,17 +278,19 @@ const Story = (() => {
           const c = cueT(s, 'climb');
           if (c >= 0) { const p = at(Math.max(0, 1 - c * 0.05)); pxRect(g, p.x - 1, p.y - 5, 3, 3, PAL.white); pxRect(g, p.x - 1, p.y - 2, 3, 3, PAL.red); pxRect(g, p.x - 1, p.y - 7, 3, 2, PAL.ink); }
         }
-        // 앞쪽: 쓰러진 돌 수문장
+        // 앞쪽: 쓰러진 돌탈 수문장 (1막 보스 그림을 옆으로 눕히고 어둡게, 금 간 돌)
         const sp = ease(t - 0.8, 1.0);
         if (sp > 0) {
+          if (!s.fallen) s.fallen = fallenGuardian();
+          const img = s.fallen, x = 150, y = 214;
+          g.fillStyle = 'rgba(10,8,14,0.5)'; g.fillRect(x - img.width / 2 + 6, y + img.height / 2 - 30, img.width - 12, 5);   // 그림자
           g.globalAlpha = sp;
-          pxRect(g, 70, 222, 110, 20, PAL.C); pxRect(g, 70, 222, 110, 3, PAL.c); pxRect(g, 70, 238, 110, 4, PAL.A);
-          for (let x = 84; x < 170; x += 14) pxRect(g, x, 224, 1, 16, PAL.a);
-          pxRect(g, 172, 214, 34, 30, PAL.c); pxRect(g, 178, 222, 6, 6, PAL.Z); pxRect(g, 194, 222, 6, 6, PAL.Z); pxRect(g, 180, 234, 18, 3, PAL.Z);
-          pxRect(g, 168, 212, 40, 4, PAL.M);
+          g.drawImage(img, Math.round(x - img.width / 2), Math.round(y - img.height / 2));
           g.globalAlpha = 1;
-          inkLine(g, [{x: 70, y: 244}, {x: 210, y: 244}, {x: 210, y: 212}, {x: 166, y: 210}], sp, PAL.ink, PAL.ink2, 2);
-          inkLine(g, [{x: 120, y: 222}, {x: 128, y: 230}, {x: 124, y: 238}], sp, PAL.ink, PAL.ink2, 1);   // 금
+          for (const [rx, ry, rs] of [[84, 232], [96, 238], [214, 236], [226, 230], [204, 240]].map(([a, b], k) => [a, b, 3 + (k % 3)])) {   // 부서진 돌 조각
+            if (sp < 1) break;
+            pxRect(g, rx - 1, ry - 1, rs + 2, rs + 1, PAL.ink); pxRect(g, rx, ry, rs, rs - 1, PAL.A); pxRect(g, rx, ry, rs, 1, PAL.C);
+          }
         }
       },
     },
