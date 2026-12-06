@@ -103,7 +103,9 @@ if (fs.existsSync(audioDir)) {
   for (const f of fs.readdirSync(audioDir)) {
     if (!/\.(mp3|ogg|m4a|wav)$/i.test(f)) continue;
     const name = path.basename(f).replace(/\.[^.]+$/, ''), src = path.join(audioDir, f);
-    const t = musicTracks[name], cut = t && t.playToEnd === false && t.loop ? +(t.loop[1] + 0.5).toFixed(2) : null;
+    // 곡 끝까지 틀지 않는 곡은 쓰는 곳(첫 재생 끝·반복 구간 끝 중 늦은 쪽) 바로 뒤에서 자름
+    const last = t => t && !t.playToEnd && t.loop ? Math.max(t.loop[1], t.introEnd || 0) : null;
+    const t = musicTracks[name], cut = last(t) ? +(last(t) + 0.5).toFixed(2) : null;
     const cached = path.join(cacheDir, `${name}${cut ? '-' + cut : ''}.mp3`);   // 자르는 길이가 바뀌면 다시 만듦
     let file = src;
     try {

@@ -4,6 +4,7 @@
    ■ 곡: audio/<이름>.mp3 (빌드하면 HTML 안에 들어감). 곡마다 반복 구간을 정한다.
      playToEnd: true  → 처음부터 곡 끝까지 한 번 재생한 뒤, 반복 구간만 계속 반복 (1막)
      playToEnd: false → 처음부터 재생하다 반복 구간 끝에 닿으면 반복 시작으로 돌아감. 곡 끝 마무리는 안 틂 (2막)
+     introEnd: 초     → 첫 재생은 그 시각까지 (반복 구간 끝을 지나서도 계속), 그 뒤로 반복 구간 (3막)
      구간이 넘어가는 곳(곡 끝 → 반복 시작, 반복 끝 → 반복 시작)마다 30ms 크로스페이드로 이어 붙인다.
    ■ 상황(막, 보스전) → 곡: MUSIC_PLAN. 보스 음악이 생기면 boss1: 'bgm_boss1'처럼 곡 이름만 넣으면 된다.
      같은 곡이 이어지는 상황이면 끊지 않고 그대로 재생한다.
@@ -14,13 +15,14 @@
 const MUSIC_TRACKS = {
   bgm_act1: {loop: [56.13, 114.65], playToEnd: true},     // 반복 구간 (초)
   bgm_act2: {loop: [83.85, 160.89], playToEnd: false},
+  bgm_act3: {loop: [47.28, 136.37], introEnd: 192},       // 마무리 부분(192초 뒤)은 안 틂
 };
 // 상황 → 곡 이름. 다른 상황 이름을 쓰면 그 상황을 따라감. null = 음악 없음
 const MUSIC_PLAN = {
   act1: 'bgm_act1',
   boss1: 'act1',          // 보스 음악이 아직 없어서 1막 음악을 그대로 이어감
   act2: 'bgm_act2', boss2: 'act2',
-  act3: null, boss3: 'act3',
+  act3: 'bgm_act3', boss3: 'act3',
   endless: null,
 };
 
@@ -93,7 +95,8 @@ const Music = (() => {
     cur.gain.connect(out);
     if (fadeIn) { cur.gain.gain.setValueAtTime(0, now); cur.gain.gain.linearRampToValueAtTime(1, now + FADE); }
     else cur.gain.gain.setValueAtTime(1, now);
-    let end = phase === 'intro' && T.playToEnd ? len : le;    // 첫 재생: 곡 끝까지 또는 반복 구간 끝까지
+    // 첫 재생이 끝나는 곳: introEnd가 있으면 그 시각, playToEnd면 곡 끝, 아니면 반복 구간 끝
+    let end = phase !== 'intro' ? le : T.introEnd ? Math.min(T.introEnd, len) : T.playToEnd ? len : le;
     if (pos >= end - XF * 2) { phase = 'loop'; pos = ls; end = le; }
     cur.segs = [];
     seg(now, pos, end, phase, false);
