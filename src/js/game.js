@@ -410,6 +410,10 @@ const Game = {
     const res = Recognizer.analyze(s.pts, this.recOpts());
     if (this.debug) this.logStroke(s.pts, res);
     if (this.state === 'practice') { this.practiceResult(s.pts, res); return; }
+    if (res.type === 'none') {                       // 클릭만 했거나 너무 짧은 선: 아무 일도 없으니 쓴 먹물을 돌려받음
+      this.ink = Math.min(this.inkMax(), this.ink + s.spent);
+      return;
+    }
     const out = Talismans.cast(res);
     this.lastRec = {res, out, t: 2.5};
   },
