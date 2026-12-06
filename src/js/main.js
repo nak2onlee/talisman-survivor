@@ -49,6 +49,7 @@
     buildTempSprites();
     await Promise.all([loadFonts(), loadSpriteOverrides()]);
     Game.init();
+    Music.load();                                          // 배경음악은 뒤에서 풀어 둠 (기다리지 않음)
     Input.attach(cv, Game);
     requestAnimationFrame(t => { last = t; frame(t); });
   }

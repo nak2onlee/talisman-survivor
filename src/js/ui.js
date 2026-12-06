@@ -437,7 +437,7 @@ const UI = (() => {
         if (help) { y = paragraph(g, help, x + 8, y, w - 16, 'small', PAL.ink3, 11) + 4; }
       };
       slider('효과음 크기', 'sfx', false);
-      slider('배경음 크기 (준비 중)', 'bgm', true);
+      slider('배경음 크기', 'bgm', false);
       toggle('너그러운 판정', 'lenient', '덜 닫힌 원이나 삐뚤어진 도형도 더 쉽게 인정한다. 터치패드로 할 때 추천');
       // 디버그 모드는 설정에 저장하지 않음 (F2로도 켜고 끔)
       const i = addButton({x, y, w, h: 22, action: () => { G.debug = !G.debug; }});

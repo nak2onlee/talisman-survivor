@@ -148,5 +148,6 @@ const Sfx = (() => {
   return Object.defineProperties(S, {
     volume: {get: () => volume},
     outputGain: {get: () => master ? master.gain.value : null},   // 실제 출력 크기 (확인용)
+    ctx: {get: () => ac},                                          // 배경음악도 같은 AudioContext로
   });
 })();

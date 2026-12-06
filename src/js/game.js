@@ -53,14 +53,17 @@ const Game = {
   banner: null,
   snapshot: null,
   menu: {page: 'main', from: 'play'},
-  settings: {sfx: 7, bgm: 5, lenient: false},
+  settings: {sfx: 8, bgm: 4, lenient: false},   // 기본: 효과음 80%, 배경음 40%
   debug: false, god: false, lastRec: null, debugLog: [],
   strokeLayer: null,
   previewT: 0, preview: null,
 
   init() {
-    this.settings = Object.assign(this.settings, Store.get('settings', {}));
+    const saved = Store.get('settings', {});
+    if (saved.ver !== 2) { delete saved.sfx; delete saved.bgm; }   // 배경음이 생기면서 기본 음량을 새로 맞춤 (한 번만)
+    this.settings = Object.assign(this.settings, saved, {ver: 2});
     Sfx.setVolume(this.settings.sfx / 10);
+    Music.setVolume(this.settings.bgm / 10);
     this.debug = /[?&]debug/.test(location.search);
     this.debugLog = Store.get('debugStrokes', []);
     this.strokeLayer = makeCanvas(W, H);
@@ -68,7 +71,9 @@ const Game = {
     this.newRun();
     this.state = 'title';
   },
-  saveSettings() { Store.set('settings', this.settings); Sfx.setVolume(this.settings.sfx / 10); },
+  saveSettings() { Store.set('settings', this.settings); Sfx.setVolume(this.settings.sfx / 10); Music.setVolume(this.settings.bgm / 10); },
+  // 지금 상황의 배경음악 이름 (music.js의 MUSIC_PLAN)
+  musicKey(boss = false) { return this.act === ENDLESS ? 'endless' : `${boss ? 'boss' : 'act'}${this.act}`; },
 
   actCfg() { return CFG.acts[this.act]; },
   globalT() { return this.actCfg().start + this.t; },        // 게임 전체 시간 (HUD 표시, 요괴 체력)
@@ -121,6 +126,7 @@ const Game = {
     const m = location.search.match(/[?&]act=(\d)/);            // 테스트용: ?act=2 → 1막을 마친 것처럼 레벨을 올려 2막부터
     if (m && +m[1] > 1 && ACTS[+m[1]]) { this.skipTo(+m[1]); return; }
     this.resetAct(); this.state = 'intro'; this.introT = 0;
+    Music.request('act1', true);                     // 시작 버튼을 누른 순간 (사용자 입력 안이라 브라우저가 재생을 허락함)
   },
   // 다음 막: 레벨·능력·점수는 이어지고, 체력은 최대치의 절반만큼 회복, 먹물은 가득
   startAct(n) {
@@ -131,6 +137,7 @@ const Game = {
     this.resetAct();
     this.state = 'intro'; this.introT = 0;
     UI.resetSel();
+    Music.request(this.musicKey());
   },
   // ---------- 무한 모드. carry: 엔딩 직후 이어서 (레벨·능력 유지), 아니면 타이틀에서 새로 시작
   startEndless(carry) {
@@ -142,12 +149,14 @@ const Game = {
     this.endlessCarry = !!carry;
     this.takeSnapshot();
     this.resetAct();
+    Music.request('endless', true);
     UI.resetSel();
     this.beginPlay();
   },
   // ---------- 그리기 연습: 요괴 없이 도형을 그려 보고 인식 결과를 확인
   startPractice() {
     this.newRun(); this.act = 1; this.resetAct();
+    Music.stop();
     this.unlocked = ACTS[ENDLESS].unlocked.slice();
     this.cam.x = CFG.world.w / 2 - W / 2; this.cam.y = CFG.world.h * 0.72 - H / 2 - 20;
     this.practice = {results: [], done: {}};
@@ -162,7 +171,7 @@ const Game = {
     }
     this.startAct(n);
   },
-  restartAct() { this.restoreSnapshot(); this.resetAct(); this.beginPlay(); },
+  restartAct() { this.restoreSnapshot(); this.resetAct(); this.beginPlay(); Music.request(this.musicKey(), true); },
   beginPlay() {
     this.state = 'play';
     if (this.act === ENDLESS) {
@@ -239,6 +248,7 @@ const Game = {
         const kind = A.endlessBosses[this.bossCycle % A.endlessBosses.length], mul = 1 + A.endlessBossHpUp * this.bossCycle;
         this.bossSpawned = true; this.bossCycle++;
         Boss.spawn(kind, this.player.x, this.player.y, mul);
+        Music.request('endless');
         this.banner = {text: `${Boss.name} 귀환`, sub: `체력 ×${mul.toFixed(1)} · ${this.bossCycle}번째 보스`, t: 0, life: 3, color: PAL.P};
       }
       return;
@@ -246,6 +256,7 @@ const Game = {
     if (!this.bossSpawned && t >= A.bossAt) {
       this.bossSpawned = true;
       Boss.spawn(this.act, this.player.x, this.player.y);
+      Music.request(this.musicKey(true));             // 보스 음악 (없으면 막 음악을 그대로 이어감)
       this.banner = {text: act.boss[0], sub: act.boss[1], t: 0, life: 3.2, color: this.act >= 2 ? PAL.P : PAL.red3};
     }
   },
@@ -278,6 +289,7 @@ const Game = {
   },
   onDeath() {
     this.cancelStroke();
+    Music.stop();
     this.state = 'dead'; this.deadT = 0;
     this.result = this.submitRecords(false);
     FX.inkScatter(this.player.x, this.player.y - heroMid(), 40, true);
@@ -417,7 +429,7 @@ const Game = {
     UI.resetSel();
   },
   closePause() { if (this.state === 'pause') { this.state = this.menu.from; UI.resetSel(); } },
-  toTitle() { this.cancelStroke(); this.newRun(); this.resetAct(); this.practice = null; this.state = 'title'; UI.resetSel(); },
+  toTitle() { Music.stop(); this.cancelStroke(); this.newRun(); this.resetAct(); this.practice = null; this.state = 'title'; UI.resetSel(); },
 
   // ---------- 입력
   onKey(code) {
@@ -486,6 +498,8 @@ const Game = {
   // ---------- 업데이트
   update(dt) {
     this.realTime += dt;
+    Music.setPaused(this.state === 'levelup' || this.state === 'pause');   // 레벨업·메뉴: 페이드아웃하며 멈춤
+    Music.tick();
     UI.update(dt);
     if (this.banner) { this.banner.t += dt; if (this.banner.t > this.banner.life) this.banner = null; }
     if (this.state === 'play') this.updatePlay(dt);

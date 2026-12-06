@@ -85,6 +85,30 @@ if (fs.existsSync(spriteDir)) {
   }
 }
 
+// ---- 2-1) 배경음악: audio/*.mp3 → 128kbps로 다시 인코딩 (ffmpeg가 있으면, 표지 그림·태그 제거) → base64
+// 다시 인코딩한 파일은 build/audio에 두고, 원본이 바뀌었을 때만 새로 만든다. ffmpeg가 없으면 원본을 그대로 넣는다.
+const audio = {};
+const audioDir = path.join(ROOT, 'audio');
+if (fs.existsSync(audioDir)) {
+  const cacheDir = path.join(BUILD, 'audio');
+  fs.mkdirSync(cacheDir, {recursive: true});
+  for (const f of fs.readdirSync(audioDir)) {
+    if (!/\.(mp3|ogg|m4a|wav)$/i.test(f)) continue;
+    const name = path.basename(f).replace(/\.[^.]+$/, ''), src = path.join(audioDir, f), cached = path.join(cacheDir, name + '.mp3');
+    let file = src;
+    try {
+      if (!fs.existsSync(cached) || fs.statSync(cached).mtimeMs < fs.statSync(src).mtimeMs) {
+        execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', src, '-map', '0:a', '-c:a', 'libmp3lame', '-b:a', '128k', '-map_metadata', '-1', cached]);
+      }
+      file = cached;
+    } catch (e) { console.log(`  (ffmpeg가 없어 audio/${f} 원본을 그대로 넣습니다)`); }
+    const ext = path.extname(file).toLowerCase();
+    const mime = {'.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.wav': 'audio/wav'}[ext];
+    audio[name] = `data:${mime};base64,` + fs.readFileSync(file).toString('base64');
+    console.log(`배경음악: audio/${f} 넣음 (${(fs.statSync(file).size / 1024).toFixed(0)} KB)`);
+  }
+}
+
 // ---- 3) 합치기
 const safeScript = s => s.replace(/<\/script/gi, '<\\/script');
 const js = jsFiles.map(f => `/* ===== ${path.relative(SRC, f)} ===== */\n${read(f)}`).join('\n');
@@ -97,13 +121,13 @@ let out = html
   .replace(region('FONTS').all, `<style>\n${read(fontCss)}</style>`)
   .replace(region('CSS').all, `<style>\n${css}</style>`)
   .replace(region('JS').all,
-    `<script>window.__BUILT = true; window.__SPRITE_DATA = ${JSON.stringify(sprites)};</script>\n` +
+    `<script>window.__BUILT = true; window.__SPRITE_DATA = ${JSON.stringify(sprites)}; window.__AUDIO_DATA = ${JSON.stringify(audio)};</script>\n` +
     `<script>\n"use strict";\n${safeScript(js)}\n</script>`)
-  .replace('<head>', `<head>\n<!--\n그리기 서바이버 (1막) — 빌드 ${builtAt}\n\n` +
+  .replace('<head>', `<head>\n<!--\n그리기 서바이버 — 빌드 ${builtAt}\n\n` +
     `이 파일에 들어 있는 갈무리(Galmuri) 폰트의 라이선스:\nGalmuri by quiple (Lee Minseo), SIL Open Font License 1.1\n\n${license}\n-->`);
 
 fs.mkdirSync(DIST, {recursive: true});
 fs.writeFileSync(OUT, out);
 const kb = n => (n / 1024).toFixed(1) + ' KB';
 console.log(`\n완성: ${path.relative(ROOT, OUT)} (${kb(Buffer.byteLength(out))})`);
-console.log(`  JS ${kb(Buffer.byteLength(js))} · 폰트 ${kb(fs.statSync(fontCss).size)} · 스프라이트 ${Object.keys(sprites).length}개`);
+console.log(`  JS ${kb(Buffer.byteLength(js))} · 폰트 ${kb(fs.statSync(fontCss).size)} · 스프라이트 ${Object.keys(sprites).length}개 · 배경음악 ${Object.keys(audio).length}곡`);
