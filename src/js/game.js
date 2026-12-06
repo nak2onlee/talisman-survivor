@@ -244,6 +244,7 @@ const Game = {
     if (this.bossDefeated) return;
     const A = this.actCfg(), t = this.t, act = ACTS[this.act];
     this.spawnAcc += A.jabgwiRate(t) * (this.bossSpawned ? A.bossSpawnMul : 1) * dt;
+    if (!(this.spawnAcc < 50)) this.spawnAcc = 50;        // 안전장치: 시간이 크게 건너뛰어도 한 번에 너무 많이 만들지 않음 (무한 반복 방지)
     while (this.spawnAcc >= 1) { this.spawnAcc -= 1; const p = this.offscreenPos(); this.spawnEnemy(ETYPE.JABGWI, p.x, p.y); }
     if (!this.bossSpawned && t >= this.nextGiant) {
       const p = this.offscreenPos(50); this.spawnEnemy(ETYPE.GIANT, p.x, p.y);
@@ -532,7 +533,10 @@ const Game = {
   },
   debugKey(code) {
     if (code === 'KeyK') { this.pendingLevels++; this.level++; }
-    if (code === 'KeyB') { this.t = Math.max(this.t, this.actCfg().bossAt - 3); }
+    if (code === 'KeyB') {                          // 보스 직전으로 (무한 모드는 다음 보스 3초 전)
+      const at = this.act === ENDLESS ? this.nextBoss : this.actCfg().bossAt;
+      if (isFinite(at)) this.t = Math.max(this.t, at - 3);
+    }
     if (code === 'KeyN' && !this.bossDefeated) {      // 이 막 바로 끝내기
       if (Boss.alive()) Boss.debugKill(); else { this.bossSpawned = true; this.onBossDefeated(); }
     }
