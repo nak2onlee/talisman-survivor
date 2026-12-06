@@ -159,7 +159,11 @@ const BossMukgwi = (() => {
   function onSeal(poly) {
     if (!b || b.phase !== 3 || !pointInPoly(b.x, b.y, poly)) return false;
     const K = C().core, r = Math.sqrt(Recognizer.polyArea(poly) / Math.PI);
-    if (r < K.minR) { FX.text(b.x, b.y - 24, '더 크게!', PAL.red3, 'bold', 1.0, -18); Sfx.block(); return true; }
+    // 핵 그림이 선에 걸치지 않게 다 감쌌는지, 그리고 너무 작지 않은지
+    const edge = distToPolyline(b.x, b.y, poly.concat([poly[0]]));
+    if (edge < K.cover || r < K.minR) {
+      FX.text(b.x, b.y - 24, edge < K.cover ? '핵을 다 감싸라!' : '조금 더 크게!', PAL.red3, 'bold', 1.0, -18); Sfx.block(); return true;
+    }
     b.sealed++; b.coreStun = K.stun; b.flash = 0.2;
     FX.flash(0.3, PAL.red); FX.shake(6); Sfx.sealStep();
     FX.text(b.x, b.y - 26, `봉인 ${b.sealed} / ${K.seals}`, PAL.red3, 'big', 1.3, -16);

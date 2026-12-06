@@ -208,7 +208,7 @@ const CFG = {
     volley: {every: [3.2, 2.4], shots: [8, 12], speed: 70},                        // 먹물 탄 사방 발사
     summon: {every: 11, shells: 2, swarm: 6},
     chunks: 3,                     // 2단계: 껍질 덮인 먹 덩어리 수
-    core: {r: 16, speed: 22, seals: 3, minR: 52, stun: 1.4, volleyEvery: 3.6},       // 3단계: 거대 봉인진 3번 (반지름 minR 이상)
+    core: {r: 16, speed: 22, seals: 3, minR: 27, cover: 13, stun: 1.4, volleyEvery: 3.6},   // 3단계: 봉인진 3번. 넓이가 반지름 minR 원 이상이고, 핵 가운데에서 선까지 cover 이상 (핵 그림 지름 36)
     xp: 80,
   },
 
