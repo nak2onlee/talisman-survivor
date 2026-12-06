@@ -322,7 +322,17 @@ const UI = (() => {
   function drawPause(g) {
     const G = Game, page = G.menu.page;
     if (G.menu.from === 'title') { drawTitleBg(g); } else dim(g, 0.6);
-    if (page === 'main') {
+    if (page === 'main' && G.menu.from === 'story') {               // 스토리 중 메뉴
+      panel(g, W / 2 - 110, 78, 220, 160);
+      drawText(g, '일시정지', W / 2, 92, 'big', PAL.ink, 'center');
+      buttonList(g, [
+        {label: '계속하기', action: () => G.closePause()},
+        {label: '스토리 건너뛰기', action: () => { G.state = 'story'; Story.skip(); }},
+        {label: '설정', action: () => { G.menu.page = 'settings'; resetSel(); }},
+        {label: '타이틀로', action: () => { Story.cancel(); G.toTitle(); }},
+      ], W / 2, 118);
+      drawText(g, 'ESC: 계속하기', W / 2, 220, 'small', PAL.ink3, 'center');
+    } else if (page === 'main') {
       panel(g, W / 2 - 110, 58, 220, 220);
       drawText(g, '일시정지', W / 2, 72, 'big', PAL.ink, 'center');
       buttonList(g, [
@@ -530,7 +540,7 @@ const UI = (() => {
     if (!final) {
       resultPanel(g, {title: `${ACTS[G.act].name} 완료`, titleColor: PAL.red, sub: ACTS[G.act].clear, rows,
         footer: `다음: ${ACTS[next].name} 「${ACTS[next].place}」 · 체력을 절반 회복하고 이어서 한다`,
-        items: [{label: `${ACTS[next].name}으로`, action: () => G.startAct(next)}, {label: '타이틀로', action: () => G.toTitle()}]});
+        items: [{label: `${ACTS[next].name}으로`, action: () => G.nextAct(next)}, {label: '타이틀로', action: () => G.toTitle()}]});
       return;
     }
     const firstClear = Records.data.clears === 1;

@@ -130,9 +130,18 @@ const Game = {
     this.newRun();
     const m = location.search.match(/[?&]act=(\d)/);            // 테스트용: ?act=2 → 1막을 마친 것처럼 레벨을 올려 2막부터
     if (m && +m[1] > 1 && ACTS[+m[1]]) { this.skipTo(+m[1]); return; }
-    this.resetAct(); this.state = 'intro'; this.introT = 0;
+    this.resetAct();
     Music.stop();                                    // 음악은 부적 소개를 넘기고 실제로 시작할 때부터 (beginPlay)
+    this.startStory('prologue', () => { this.state = 'intro'; this.introT = 0; UI.resetSel(); });   // 프롤로그 → 1막 부적 소개
   },
+  // ---------- 스토리 장면 (story.js). 끝나면 onDone
+  startStory(id, onDone) {
+    this.cancelStroke();
+    Story.start(id, onDone);
+    this.state = 'story'; UI.resetSel();
+  },
+  // 막 완료 화면의 "다음 막으로": 막 사이 스토리 → 다음 막
+  nextAct(n) { this.startStory(`act${n - 1}to${n}`, () => this.startAct(n)); },
   // 다음 막: 레벨·능력·점수는 이어지고, 체력은 최대치의 절반만큼 회복, 먹물은 가득
   startAct(n) {
     const P = this.player;
@@ -466,6 +475,9 @@ const Game = {
       else if (code === 'Space' && this.menu.page === 'main') this.closePause();
       else if (code === 'Enter' || code === 'Space') UI.activate();
       else UI.navKey(code);
+    } else if (st === 'story') {
+      if (code === 'Escape') this.openPause();
+      else if (code === 'Space' || code === 'Enter' || code === 'NumpadEnter') Story.advance();
     } else if (st === 'practice') {
       if (code === 'Escape') { this.cancelStroke(); this.toTitle(); }
       else if (code === 'KeyR' && this.practice) { this.practice.results = []; }
@@ -494,6 +506,7 @@ const Game = {
   onPointerDown(p) {
     if (this.state === 'play') this.startStroke(p);
     else if (this.state === 'practice') { if (!UI.click(p)) this.startStroke(p); }
+    else if (this.state === 'story') Story.advance();
     else if (this.state === 'intro') this.beginPlay();
     else UI.click(p);
   },
@@ -514,6 +527,7 @@ const Game = {
     else if (this.state === 'dead') { this.deadT += dt; FX.update(dt, dt); }
     else if (this.state === 'clear' || this.state === 'title') FX.update(dt, dt);
     else if (this.state === 'practice') this.updatePractice(dt);
+    else if (this.state === 'story') Story.update(dt);
     if (this.lastRec) { this.lastRec.t -= dt; if (this.lastRec.t <= 0) this.lastRec = null; }
   },
   updatePractice(dt) {
@@ -584,6 +598,7 @@ const Game = {
       this.cancelStroke();
       this.state = 'clear'; UI.resetSel();
       this.result = this.act >= LAST_ACT ? this.submitRecords(true) : null;   // 엔딩: 기록 저장
+      if (this.act >= LAST_ACT) this.startStory('ending', () => { this.state = 'clear'; UI.resetSel(); });   // 엔딩 장면 → 결과
     }
   },
 
@@ -592,6 +607,11 @@ const Game = {
     const st = this.state;
     if (st === 'title') { UI.drawTitle(g); return; }
     if (st === 'practice') { UI.drawPractice(g); return; }
+    if (st === 'story' || (st === 'pause' && this.menu.from === 'story')) {   // 스토리 장면 (메뉴는 그 위에)
+      Story.draw(g);
+      if (st === 'pause') UI.drawOverlay(g);
+      return;
+    }
     if (st === 'pause' && this.menu.from === 'title') { UI.drawOverlay(g); return; }   // 타이틀에서 연 설정
     const sh = FX.S.shake > 0.5 ? FX.S.shake : 0;
     const ox = sh ? Math.round(rand(-sh, sh) * 0.5) : 0, oy = sh ? Math.round(rand(-sh, sh) * 0.5) : 0;
