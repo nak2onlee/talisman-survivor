@@ -365,6 +365,7 @@ const Game = {
     const c = this.choices[i];
     if (!c || this.choiceT < 0.3) return;            // 실수로 바로 클릭되는 것 방지
     Upgrades.apply(this, c);
+    if (c.kind === 'abil') Records.discoverAbil(c.def.id, this.abil[c.def.id]);   // 능력 도감
     Sfx.pick();
     this.pendingLevels--;
     if (this.pendingLevels > 0) this.openLevelUp(); else this.state = 'play';

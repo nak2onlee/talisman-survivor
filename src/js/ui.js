@@ -191,7 +191,7 @@ const UI = (() => {
       [{label: '시작하기', action: () => Game.startNewGame()},
        {label: open ? '무한 모드' : '무한 모드 (엔딩 후)', disabled: !open, action: () => Game.startEndless(false)},
        {label: '그리기 연습', action: () => Game.startPractice()}],
-      [{label: '기록', action: page('records')}, {label: '진화 도감', action: page('codex')}, {label: '설정', action: page('settings')}]];
+      [{label: '기록', action: page('records')}, {label: '도감', action: page('codex')}, {label: '설정', action: page('settings')}]];
     const saved = Game.savedRun;                                   // 저장한 진행이 있으면 위에 "이어하기" (첫 번째로 선택됨)
     if (saved) buttonList(g, [{label: `이어하기 · ${ACTS[saved.next].name}부터 (Lv ${saved.level})`, action: () => Game.continueRun()}], W / 2, 164, 314, 18, 6);
     cols.forEach((col, c) => buttonList(g, col, W / 2 + (c ? 82 : -82), 192, 150, 18, 6));
@@ -354,6 +354,15 @@ const UI = (() => {
     pxRect(g, x + 10, y + h - 22, w - 20, 1, PAL.paper3);
     drawText(g, parts.length ? parts.join(' · ') : '유틸리티 없음', x + w / 2, y + h - 16, 'small', parts.length ? PAL.ink2 : PAL.ink3, 'center');
   }
+  // 도감 위쪽 탭: 능력 / 진화
+  function codexTabs(g, cur) {
+    [['abil', '능력 도감'], ['evo', '진화 도감']].forEach(([id, label], k) => {
+      const x = W / 2 - 124 + k * 128, y = 22, w = 120, h = 20, on = id === cur;
+      const i = addButton({x, y, w, h, label, action: () => { if (!on) { Game.menu.tab = id; resetSel(); } }});
+      pxRect(g, x, y, w, h, on ? PAL.red : i === sel ? PAL.paperHi : PAL.cream); pxFrame(g, x, y, w, h, on ? PAL.red2 : i === sel ? PAL.red : PAL.ink);
+      drawText(g, label, x + w / 2, y + 4, 'body', on ? PAL.white : PAL.ink, 'center');
+    });
+  }
   function drawPause(g) {
     const G = Game, page = G.menu.page;
     if (G.menu.from === 'title') { drawTitleBg(g); } else dim(g, 0.6);
@@ -413,12 +422,41 @@ const UI = (() => {
       }
       drawText(g, '기록은 이 브라우저에 저장됩니다', W / 2, 232, 'small', PAL.ink3, 'center');
       buttonList(g, [{label: '뒤로', action: back}], W / 2, 266, 120);
-    } else if (page === 'codex') {
-      panel(g, W / 2 - 230, 40, 460, 270);
+    } else if (page === 'codex' && G.menu.tab !== 'evo') {         // 도감: 능력 탭
+      panel(g, W / 2 - 250, 14, 500, 332);
+      codexTabs(g, 'abil');
+      const list = ABILITIES, found = list.filter(a => Records.abilCodex[a.id]).length;
+      drawText(g, `발견 ${found} / ${list.length} · 레벨업에서 한 번이라도 고른 능력이 기록된다`, W / 2, 52, 'small', PAL.ink2, 'center');
+      const colW = 236, rowH = 25, perCol = Math.ceil(list.length / 2);
+      let selDef = null;
+      list.forEach((a, k) => {
+        const x = W / 2 - 240 + Math.floor(k / perCol) * (colW + 8), y = 66 + (k % perCol) * rowH;
+        const lv = Records.abilCodex[a.id] || 0, got = lv > 0;
+        const i = addButton({x, y, w: colW, h: rowH - 3, action: () => {}});
+        const on = i === sel;
+        if (on) { selDef = a; pxRect(g, x, y, colW, rowH - 3, PAL.paperHi); pxFrame(g, x, y, colW, rowH - 3, PAL.red); }
+        pxRect(g, x + 2, y + 1, 20, 20, got ? PAL.paper : PAL.paper2); pxFrame(g, x + 2, y + 1, 20, 20, got ? (a.variant ? PAL.U : PAL.ink) : PAL.ink3);
+        const img = got ? abilIcon(a.icon) : ICON.iconLock;
+        g.drawImage(img, x + 12 - (img.width >> 1), y + 11 - (img.height >> 1));
+        drawText(g, got ? a.name : '???', x + 28, y + 5, 'body', got ? PAL.ink : PAL.ink3);
+        const where = a.needs ? `${TALISMAN[a.needs].name} 해금 뒤` : '1막부터';
+        drawText(g, got ? `최고 Lv ${lv}/${abilMax(a)}` : where, x + colW - 6, y + 6, 'small', got ? (lv >= abilMax(a) ? PAL.red : PAL.ink2) : PAL.ink3, 'right');
+      });
+      // 고른 칸의 설명 (키보드·마우스로 고르면 바뀜)
+      const by = 66 + perCol * rowH + 2;
+      pxRect(g, W / 2 - 240, by, 480, 1, PAL.paper3);
+      if (selDef) {
+        const lv = Records.abilCodex[selDef.id] || 0;
+        paragraph(g, lv ? `${selDef.name}${selDef.variant ? ' (부적 변형)' : ''} · Lv ${lv}: ${selDef.desc(lv)}` : '아직 고른 적 없는 능력. 레벨업 카드에서 고르면 기록된다',
+          W / 2 - 236, by + 6, 472, 'small', lv ? PAL.ink2 : PAL.ink3, 11);
+      } else drawText(g, '칸을 고르면 설명이 나온다', W / 2, by + 8, 'small', PAL.ink3, 'center');
+      buttonList(g, [{label: '뒤로', action: back}], W / 2, 318, 120);
+    } else if (page === 'codex') {                                  // 도감: 진화 탭
+      panel(g, W / 2 - 250, 14, 500, 332);
+      codexTabs(g, 'evo');
       const found = EVOLUTIONS.filter(e => Records.codex[e.id]).length;
-      drawText(g, '진화 도감', W / 2, 52, 'big', PAL.ink, 'center');
-      drawText(g, `발견 ${found} / ${EVOLUTIONS.length} · 주 능력을 최대로, 짝 능력을 함께 가지면 진화한다`, W / 2, 76, 'small', PAL.ink2, 'center');
-      let y = 98;
+      drawText(g, `발견 ${found} / ${EVOLUTIONS.length} · 주 능력을 최대로, 짝 능력을 함께 가지면 진화한다`, W / 2, 52, 'small', PAL.ink2, 'center');
+      let y = 74;
       for (const e of EVOLUTIONS) {
         const got = Records.codex[e.id], [m, p] = e.needs.map(n => ABILITIES.find(a => a.id === n));
         pxRect(g, W / 2 - 214, y, 24, 24, got ? PAL.ink : PAL.paper); pxFrame(g, W / 2 - 214, y, 24, 24, got ? PAL.gold : PAL.ink3);
@@ -428,7 +466,7 @@ const UI = (() => {
         paragraph(g, got ? e.desc() : '아직 발견하지 못한 진화. 어떤 두 능력을 함께 키우면 나타난다', W / 2 - 182, y + 28, 390, 'small', got ? PAL.ink2 : PAL.ink3, 11);
         y += 62;
       }
-      buttonList(g, [{label: '뒤로', action: back}], W / 2, 284, 120);
+      buttonList(g, [{label: '뒤로', action: back}], W / 2, 318, 120);
     } else if (page === 'evo') {
       panel(g, W / 2 - 230, 40, 460, 270);
       drawText(g, '진화 안내', W / 2, 52, 'big', PAL.ink, 'center');
