@@ -320,6 +320,38 @@ const UI = (() => {
 
   // ---------- 일시정지 메뉴
   function back() { if (Game.menu.from === 'title') { Game.state = 'title'; resetSel(); } else { Game.menu.page = 'main'; resetSel(); } }
+  // 일시정지 메뉴 오른쪽: 지금까지 고른 능력 (진화 → 능력 → 부적 변형 → 유틸리티)
+  function drawOwned(g, x, y, w, h) {
+    const G = Game;
+    panel(g, x, y, w, h);
+    drawText(g, '고른 능력', x + w / 2, y + 10, 'big', PAL.ink, 'center');
+    drawText(g, `Lv ${G.level}`, x + w - 10, y + 16, 'small', PAL.ink3, 'right');
+    const rows = [];
+    for (const e of EVOLUTIONS) if (G.evo[e.id]) rows.push({icon: e.icon, name: e.name, lv: '진화', frame: PAL.gold, fill: PAL.ink, color: PAL.gold});
+    for (const a of ABILITIES) if (G.abil[a.id] > 0 && !a.variant) rows.push({icon: a.icon, name: a.name, lv: `${G.abil[a.id]}/${abilMax(a)}`, max: G.abil[a.id] >= abilMax(a)});
+    for (const a of ABILITIES) if (G.abil[a.id] > 0 && a.variant) rows.push({icon: a.icon, name: a.name, lv: `${G.abil[a.id]}/${abilMax(a)}`, max: G.abil[a.id] >= abilMax(a), frame: PAL.U});
+    let ty = y + 38;
+    if (!rows.length) drawText(g, '아직 고른 능력이 없다', x + w / 2, ty + 20, 'body', PAL.ink3, 'center');
+    const colW = (w - 24) / 2, rowH = 21, perCol = Math.max(1, Math.floor((h - 76) / rowH));
+    rows.slice(0, perCol * 2).forEach((r, k) => {
+      const cx = Math.round(x + 10 + Math.floor(k / perCol) * (colW + 4)), cy = ty + (k % perCol) * rowH;
+      const img = abilIcon(r.icon);
+      pxRect(g, cx, cy, 20, 20, r.fill || PAL.paper); pxFrame(g, cx, cy, 20, 20, r.frame || PAL.ink);
+      g.drawImage(img, cx + 10 - (img.width >> 1), cy + 10 - (img.height >> 1));
+      drawText(g, r.name, cx + 25, cy + 4, 'body', PAL.ink);
+      drawText(g, r.lv, cx + colW - 4, cy + 5, 'small', r.color || (r.max ? PAL.red : PAL.ink2), 'right');
+    });
+    if (rows.length > perCol * 2) drawText(g, `외 ${rows.length - perCol * 2}개`, x + w - 10, y + h - 30, 'small', PAL.ink3, 'right');
+    // 유틸리티: 한 줄로
+    const U = G.util, parts = [];
+    if (U.dmg) parts.push(`피해 +${U.dmg * 10}%`);
+    if (U.speed) parts.push(`이동 +${U.speed * 5}%`);
+    if (U.regen) parts.push(`먹물 회복 +${U.regen * 10}%`);
+    if (U.maxhp) parts.push(`최대 체력 +${U.maxhp}`);
+    if (U.heal) parts.push(`체력 회복 ${U.heal}번`);
+    pxRect(g, x + 10, y + h - 22, w - 20, 1, PAL.paper3);
+    drawText(g, parts.length ? parts.join(' · ') : '유틸리티 없음', x + w / 2, y + h - 16, 'small', parts.length ? PAL.ink2 : PAL.ink3, 'center');
+  }
   function drawPause(g) {
     const G = Game, page = G.menu.page;
     if (G.menu.from === 'title') { drawTitleBg(g); } else dim(g, 0.6);
@@ -334,8 +366,10 @@ const UI = (() => {
       ], W / 2, 118);
       drawText(g, 'ESC: 계속하기', W / 2, 220, 'small', PAL.ink3, 'center');
     } else if (page === 'main') {
-      panel(g, W / 2 - 110, 58, 220, 220);
-      drawText(g, '일시정지', W / 2, 72, 'big', PAL.ink, 'center');
+      const mx = G.menu.from === 'title' ? W / 2 : 168;            // 게임 중: 왼쪽 메뉴, 오른쪽 지금까지 고른 능력
+      if (G.menu.from !== 'title') drawOwned(g, 296, 34, 316, 292);
+      panel(g, mx - 110, 58, 220, 220);
+      drawText(g, '일시정지', mx, 72, 'big', PAL.ink, 'center');
       buttonList(g, [
         {label: '계속하기', action: () => G.closePause()},
         {label: '부적 안내', action: () => { G.menu.page = 'guide'; resetSel(); }},
@@ -343,8 +377,8 @@ const UI = (() => {
         {label: '설정', action: () => { G.menu.page = 'settings'; resetSel(); }},
         {label: '이 막 처음부터', action: () => G.restartAct()},
         {label: '타이틀로', action: () => G.toTitle()},
-      ], W / 2, 98);
-      drawText(g, 'ESC·스페이스바: 계속하기', W / 2, 258, 'small', PAL.ink3, 'center');
+      ], mx, 98);
+      drawText(g, 'ESC·스페이스바: 계속하기', mx, 258, 'small', PAL.ink3, 'center');
     } else if (page === 'guide') {
       panel(g, W / 2 - 230, 26, 460, 306);
       drawText(g, '부적 안내', W / 2, 38, 'big', PAL.ink, 'center');
