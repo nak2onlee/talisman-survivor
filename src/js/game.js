@@ -100,6 +100,22 @@ const Game = {
     this.snapshot = JSON.parse(JSON.stringify({level: this.level, xp: this.xp, kills: this.kills, score: this.score,
       abil: this.abil, util: this.util, picks: this.picks, evo: this.evo, hp: this.player.hp, maxHp: this.player.maxHp, act: this.act}));
   },
+  // ---------- 저장하고 나가기: 막을 깨면 "다음 막 시작 전" 상태를 브라우저에 저장. 타이틀의 "이어하기"로 그 막부터
+  saveRun(next) {
+    Store.set('run', {v: 1, next, level: this.level, xp: this.xp, kills: this.kills, score: this.score, abil: this.abil, util: this.util,
+      picks: this.picks, evo: this.evo, hp: this.player.hp, maxHp: this.player.maxHp, at: Date.now()});
+  },
+  get savedRun() { const r = Store.get('run', null); return r && r.v === 1 && ACTS[r.next] ? r : null; },
+  continueRun() {
+    const r = this.savedRun; if (!r) return;
+    this.newRun();
+    Object.assign(this, {level: r.level, xp: r.xp, kills: r.kills, score: r.score, abil: Object.assign(this.abil, r.abil),
+      util: Object.assign(this.util, r.util), picks: r.picks || [], evo: r.evo || {}});
+    Object.assign(this.player, {hp: r.hp, maxHp: r.maxHp});
+    this.act = r.next - 1;
+    Music.stop(1.0);                                 // 타이틀 음악 1초 페이드아웃 → 막 사이 스토리 → 다음 막
+    this.nextAct(r.next);
+  },
   restoreSnapshot() {
     const s = JSON.parse(JSON.stringify(this.snapshot));
     Object.assign(this, {level: s.level, xp: s.xp, kills: s.kills, score: s.score, abil: s.abil, util: s.util, picks: s.picks, evo: s.evo, act: s.act});
@@ -621,6 +637,8 @@ const Game = {
       this.cancelStroke();
       this.state = 'clear'; UI.resetSel();
       this.result = this.act >= LAST_ACT ? this.submitRecords(true) : null;   // 엔딩: 기록 저장
+      if (this.act < LAST_ACT) this.saveRun(this.act + 1);          // 다음 막 시작 전 상태를 저장 (타이틀의 "이어하기")
+      else Store.set('run', null);                                  // 엔딩을 보면 저장한 진행은 끝
       if (this.act >= LAST_ACT) this.startStory('ending', () => { this.state = 'clear'; UI.resetSel(); });   // 엔딩 장면 → 결과
     }
   },

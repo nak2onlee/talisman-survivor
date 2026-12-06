@@ -192,6 +192,8 @@ const UI = (() => {
        {label: open ? '무한 모드' : '무한 모드 (엔딩 후)', disabled: !open, action: () => Game.startEndless(false)},
        {label: '그리기 연습', action: () => Game.startPractice()}],
       [{label: '기록', action: page('records')}, {label: '진화 도감', action: page('codex')}, {label: '설정', action: page('settings')}]];
+    const saved = Game.savedRun;                                   // 저장한 진행이 있으면 위에 "이어하기" (첫 번째로 선택됨)
+    if (saved) buttonList(g, [{label: `이어하기 · ${ACTS[saved.next].name}부터 (Lv ${saved.level})`, action: () => Game.continueRun()}], W / 2, 164, 314, 18, 6);
     cols.forEach((col, c) => buttonList(g, col, W / 2 + (c ? 82 : -82), 192, 150, 18, 6));
     const R = Records.data;
     if (R.runs) drawText(g, `최고 점수 ${R.bestScore} · 최다 처치 ${R.mostKills} · 최고 도달 ${Records.reachText()}` + (open ? ` · 무한 ${fmtTime(R.endlessBest)}` : ''),
@@ -576,8 +578,8 @@ const UI = (() => {
     const rows = [['처치 수', `${G.kills}`, nr.kills], ['생존 시간', fmtTime(G.globalT())], ['도달 레벨', `Lv ${G.level}`], ['점수', `${G.score}`, nr.score]];
     if (!final) {
       resultPanel(g, {title: `${ACTS[G.act].name} 완료`, titleColor: PAL.red, sub: ACTS[G.act].clear, rows,
-        footer: `다음: ${ACTS[next].name} 「${ACTS[next].place}」 · 체력을 절반 회복하고 이어서 한다`,
-        items: [{label: `${ACTS[next].name}으로`, action: () => G.nextAct(next)}, {label: '타이틀로', action: () => G.toTitle()}]});
+        footer: `다음: ${ACTS[next].name} 「${ACTS[next].place}」 · 진행 상황을 저장했다 (타이틀의 "이어하기")`,
+        items: [{label: `${ACTS[next].name}으로`, action: () => G.nextAct(next)}, {label: '저장하고 타이틀로', action: () => G.toTitle()}]});
       return;
     }
     const firstClear = Records.data.clears === 1;
