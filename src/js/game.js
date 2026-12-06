@@ -126,7 +126,7 @@ const Game = {
     const m = location.search.match(/[?&]act=(\d)/);            // 테스트용: ?act=2 → 1막을 마친 것처럼 레벨을 올려 2막부터
     if (m && +m[1] > 1 && ACTS[+m[1]]) { this.skipTo(+m[1]); return; }
     this.resetAct(); this.state = 'intro'; this.introT = 0;
-    Music.request('act1', true);                     // 시작 버튼을 누른 순간 (사용자 입력 안이라 브라우저가 재생을 허락함)
+    Music.stop();                                    // 음악은 부적 소개를 넘기고 실제로 시작할 때부터 (beginPlay)
   },
   // 다음 막: 레벨·능력·점수는 이어지고, 체력은 최대치의 절반만큼 회복, 먹물은 가득
   startAct(n) {
@@ -137,7 +137,7 @@ const Game = {
     this.resetAct();
     this.state = 'intro'; this.introT = 0;
     UI.resetSel();
-    Music.request(this.musicKey());
+    Music.stop();                                    // 다음 막 음악은 소개 화면을 넘길 때부터
   },
   // ---------- 무한 모드. carry: 엔딩 직후 이어서 (레벨·능력 유지), 아니면 타이틀에서 새로 시작
   startEndless(carry) {
@@ -149,7 +149,6 @@ const Game = {
     this.endlessCarry = !!carry;
     this.takeSnapshot();
     this.resetAct();
-    Music.request('endless', true);
     UI.resetSel();
     this.beginPlay();
   },
@@ -171,9 +170,11 @@ const Game = {
     }
     this.startAct(n);
   },
-  restartAct() { this.restoreSnapshot(); this.resetAct(); this.beginPlay(); Music.request(this.musicKey(), true); },
+  restartAct() { this.restoreSnapshot(); this.resetAct(); this.beginPlay(); },
   beginPlay() {
     this.state = 'play';
+    // 막의 음악은 여기서 처음부터 (소개 화면을 클릭·스페이스바로 넘긴 순간 = 사용자 입력이라 브라우저가 재생을 허락함)
+    Music.request(this.musicKey(), true);
     if (this.act === ENDLESS) {
       this.banner = {text: '무한 모드 · 끝나지 않는 밤', sub: '얼마나 오래 버틸 수 있을까', t: 0, life: 3, color: PAL.U};
       return;
