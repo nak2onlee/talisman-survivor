@@ -66,30 +66,54 @@ const JABGWI = [
 
 /* ---------- 코드로 그리는 큰 스프라이트용 화가
    격자에 팔레트 글자를 칠한 뒤, 바깥 둘레에 자동으로 먹 외곽선(K)을 두른다. */
-function painter(w, h) {
-  const grid = Array.from({length: h}, () => new Array(w).fill('.'));
-  const set = (x, y, k) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < w && y < h) grid[y][x] = k; };
+function painter(w, h, k = 1) {
+  // k: 배율. 좌표는 설계 단위(w×h)로 받고, 실제로는 (w·k)×(h·k) 픽셀에 그린다.
+  // 원·사각형은 실제 해상도에서 다시 그려서 매끈하고, 외곽선은 실제 1픽셀 → 큰 스프라이트도 주인공과 픽셀 밀도가 같다.
+  const NW = Math.round(w * k), NH = Math.round(h * k);
+  const grid = Array.from({length: NH}, () => new Array(NW).fill('.'));
+  const put = (X, Y, c) => { if (X >= 0 && Y >= 0 && X < NW && Y < NH) grid[Y][X] = c; };
+  const set = (x, y, c) => {
+    const xi = Math.round(x), yi = Math.round(y);
+    for (let Y = Math.round(yi * k); Y < Math.round((yi + 1) * k); Y++) for (let X = Math.round(xi * k); X < Math.round((xi + 1) * k); X++) put(X, Y, c);
+  };
+  const hash = (X, Y, seed) => (((X * 73856093) ^ (Y * 19349663) ^ (seed * 83492791)) >>> 0) % 1000 / 1000;
   return {
-    set,
-    ellipse(cx, cy, rx, ry, k) {
-      for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
-        const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry;
-        if (dx * dx + dy * dy <= 1) set(x, y, k);
+    set, put, k, w: NW, h: NH,
+    ellipse(cx, cy, rx, ry, c) {
+      for (let Y = Math.floor((cy - ry) * k) - 1; Y <= (cy + ry) * k + 1; Y++) for (let X = Math.floor((cx - rx) * k) - 1; X <= (cx + rx) * k + 1; X++) {
+        const dx = ((X + 0.5) / k - cx) / rx, dy = ((Y + 0.5) / k - cy) / ry;
+        if (dx * dx + dy * dy <= 1) put(X, Y, c);
       }
     },
-    rect(x, y, rw, rh, k) { for (let j = 0; j < rh; j++) for (let i = 0; i < rw; i++) set(x + i, y + j, k); },
-    // 아래쪽 절반에 그림자 색 (입체감)
-    shade(from, to, yMin) { for (let y = yMin; y < h; y++) for (let x = 0; x < w; x++) if (grid[y][x] === from) grid[y][x] = to; },
+    rect(x, y, rw, rh, c) {
+      for (let Y = Math.round(y * k); Y < Math.round((y + rh) * k); Y++) for (let X = Math.round(x * k); X < Math.round((x + rw) * k); X++) put(X, Y, c);
+    },
+    // 굵기 t(실제 픽셀)인 선
+    line(x0, y0, x1, y1, c, t = 1) {
+      const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * k * 2) + 1;
+      for (let i = 0; i <= n; i++) {
+        const X = (x0 + (x1 - x0) * i / n) * k, Y = (y0 + (y1 - y0) * i / n) * k;
+        for (let a = 0; a < t; a++) for (let b = 0; b < t; b++) put(Math.floor(X - t / 2 + a + 0.5), Math.floor(Y - t / 2 + b + 0.5), c);
+      }
+    },
+    // 아래쪽에 그림자 색 (입체감). yMin은 설계 단위
+    shade(from, to, yMin) { for (let Y = Math.round(yMin * k); Y < NH; Y++) for (let X = 0; X < NW; X++) if (grid[Y][X] === from) grid[Y][X] = to; },
+    // 질감: from 색 픽셀 일부를 to 색으로 (점박이). ratio = 바뀌는 비율
+    speckle(from, to, ratio, seed = 1) { for (let Y = 0; Y < NH; Y++) for (let X = 0; X < NW; X++) if (grid[Y][X] === from && hash(X, Y, seed) < ratio) grid[Y][X] = to; },
+    // 위쪽 가장자리를 밝게 (빛을 받는 쪽)
+    rim(from, to) {
+      for (let Y = 1; Y < NH; Y++) for (let X = 0; X < NW; X++) if (grid[Y][X] === from && grid[Y - 1][X] === '.') grid[Y][X] = to;
+    },
     outline() {
       const out = grid.map(r => r.slice());
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        if (grid[y][x] !== '.') continue;
+      for (let Y = 0; Y < NH; Y++) for (let X = 0; X < NW; X++) {
+        if (grid[Y][X] !== '.') continue;
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const v = grid[y + dy] && grid[y + dy][x + dx];
-          if (v && v !== '.' && v !== 'K') { out[y][x] = 'K'; break; }
+          const v = grid[Y + dy] && grid[Y + dy][X + dx];
+          if (v && v !== '.' && v !== 'K') { out[Y][X] = 'K'; break; }
         }
       }
-      for (let y = 0; y < h; y++) grid[y] = out[y];
+      for (let Y = 0; Y < NH; Y++) grid[Y] = out[Y];
     },
     canvas() { return spriteFromRows(grid.map(r => r.join(''))); },
   };
@@ -241,9 +265,9 @@ function shellFrame(broken, f) {
   return p.canvas();
 }
 
-// ---------- 먹 덩어리 (24×24): 묵귀에게서 떨어져 나온, 돌 같은 먹 껍질에 싸인 덩어리
+// ---------- 먹 덩어리 (48×48, 설계 24×24 × 2): 묵귀에게서 떨어져 나온, 돌 같은 먹 껍질에 싸인 덩어리
 function chunkFrame(broken, f) {
-  const p = painter(24, 24);
+  const p = painter(24, 24, 2);
   p.ellipse(12, 13 + f * 0.5, 10, 9 - f * 0.5, 'Q');
   p.shade('Q', 'I', 17);
   if (!broken) {
@@ -253,13 +277,14 @@ function chunkFrame(broken, f) {
   }
   p.set(8, 12, 'O'); p.set(16, 12, 'O');
   for (let x = 4; x < 21; x += 4) p.set(x + f, 22, 'Q');                 // 흘러내리는 먹
+  p.speckle('Q', 'q', 0.06, 11); p.speckle('C', 'c', 0.1, 12); p.rim('Q', 'q');
   p.outline();
   return p.canvas();
 }
 
-// ---------- 묵귀 (64×64): 먹구름 같은 몸, 뿔, 여러 개의 붉은 눈, 흘러내리는 먹
+// ---------- 묵귀 (128×128, 설계 64×64 × 2): 먹구름 같은 몸, 뿔, 여러 개의 붉은 눈, 흘러내리는 먹
 function mukgwiFrame(mode, f) {
-  const p = painter(64, 64), bob = mode === 'move' ? f : 0;
+  const p = painter(64, 64, 2), bob = mode === 'move' ? f : 0;
   p.ellipse(32, 36 + bob, 25, 22, 'Q');                                  // 몸
   p.ellipse(32, 22 + bob, 17, 14, 'Q');                                  // 머리
   p.shade('Q', 'I', 46 + bob);
@@ -275,13 +300,14 @@ function mukgwiFrame(mode, f) {
     for (let x = 14; x < 50; x++) p.set(x, 38 + Math.round(Math.sin(x / 2.5)), x % 4 ? 'r' : 'R');
   }
   for (const [x, y] of [[14, 40], [48, 44], [30, 50], [40, 36]]) p.set(x, y + bob, 'U');
+  p.speckle('Q', 'q', 0.05, 13); p.speckle('Q', 'I', 0.06, 14); p.speckle('I', 'Q', 0.05, 15); p.rim('Q', 'U');
   p.outline();
   return p.canvas();
 }
 
-// ---------- 묵귀의 핵 (24×24): 먹 속에서 맥박치는 붉은 핵
+// ---------- 묵귀의 핵 (36×36, 설계 24×24 × 1.5): 먹 속에서 맥박치는 붉은 핵
 function coreFrame(f) {
-  const p = painter(24, 24), r = f ? 7 : 6;
+  const p = painter(24, 24, 1.5), r = f ? 7 : 6;
   for (let k = 0; k < 8; k++) { const a = k / 8 * TAU + f * 0.3; p.set(12 + Math.cos(a) * (r + 3), 12 + Math.sin(a) * (r + 3), 'Q'); }
   p.ellipse(12, 12, r + 1, r + 1, 'Q');
   p.ellipse(12, 12, r, r, 'r'); p.ellipse(12, 12, r - 2, r - 2, 'R'); p.ellipse(11, 11, 2, 2, 'O'); p.set(10, 10, 'W');

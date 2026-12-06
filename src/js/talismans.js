@@ -112,12 +112,12 @@ const Talismans = (() => {
     const k = EN.type[i] === ETYPE.GIANT ? 0.25 : EN.type[i] === ETYPE.CHARGER ? 0.6 : 1;
     EN.vx[i] += dx / d * power * k; EN.vy[i] += dy / d * power * k;
   }
-  // 거대 요괴는 몸 전체가 안에 들어가야 봉인됨
+  // 거대 요괴는 몸 전체, 묵귀의 먹 덩어리는 몸 대부분이 안에 들어가야 갇힘
   function insideSeal(i, poly) {
     const x = EN.x[i], y = EN.y[i];
     if (!pointInPoly(x, y, poly)) return false;
-    if (EN.type[i] !== ETYPE.GIANT) return true;
-    const r = EN.r[i] * 0.85;
+    if (EN.type[i] !== ETYPE.GIANT && EN.type[i] !== ETYPE.CHUNK) return true;
+    const r = EN.r[i] * (EN.type[i] === ETYPE.GIANT ? 0.85 : 0.5);
     return pointInPoly(x + r, y, poly) && pointInPoly(x - r, y, poly) && pointInPoly(x, y + r, poly) && pointInPoly(x, y - r, poly);
   }
   // 판정용으로 점 수를 줄인 선

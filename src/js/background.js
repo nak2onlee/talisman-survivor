@@ -12,6 +12,7 @@ const Background = (() => {
 
   /** act 막의 배경으로 바꿈 (처음이면 그림) */
   function build(act = 1) {
+    act = Math.min(act, 3);                       // 무한 모드는 3막 골짜기에서
     if (!worlds[act]) worlds[act] = act === 3 ? buildValley() : act === 2 ? buildTemple() : buildVillage();
     world = worlds[act];
     if (!vignette) vignette = buildVignette();

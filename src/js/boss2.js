@@ -11,11 +11,11 @@ const BossShadow = (() => {
   let b = null;
   const C = () => CFG.shadow;
 
-  function spawn(px, py) {
+  function spawn(px, py, hpMul = 1) {
     const {w, h} = CFG.world;
     let x = px, y = py - 150;
     if (y < 60) y = py + 150;
-    b = {x: clamp(x, 60, w - 60), y: clamp(y, 60, h - 60), r: C().r, hp: C().hp, maxHp: C().hp,
+    b = {x: clamp(x, 60, w - 60), y: clamp(y, 60, h - 60), r: C().r, hp: C().hp * hpMul, maxHp: C().hp * hpMul,
       state: 'appear', t: 1.6, t0: 1.6, alpha: 0, next: 1.2, anim: 0, flash: 0, freeze: 0, hurtSfx: 0,
       pattern: 0, orbit: Math.random() < 0.5 ? 1 : -1, after: null,
       tx: 0, ty: 0, cx: 0, cy: 0, lines: [], prog: 0};
@@ -155,7 +155,7 @@ const BossShadow = (() => {
       }
     }
     const {w, h} = CFG.world;
-    b.x = clamp(b.x, 24, w - 24); b.y = clamp(b.y, 30, h - 24);
+    b.x = clamp(b.x, b.r, w - b.r); b.y = clamp(b.y, b.r + 10, h - b.r);
     touch(onTouch);
   }
   function ringFx(x, y, r) {
@@ -176,7 +176,7 @@ const BossShadow = (() => {
     const stunned = b.state === 'stun' || b.freeze > 0;
     dmg *= (stunned ? C().stunDmgMul : 1) * (1 + 0.1 * Game.util.dmg) * (b.freeze > 0 ? ropeVulnMul() : 1);
     b.hp -= dmg; b.flash = 0.1;
-    FX.damage(b.x + rand(-8, 8), b.y - 26, dmg, stunned ? PAL.gold : PAL.white);
+    FX.damage(b.x + rand(-8, 8), b.y - b.r - 20, dmg, stunned ? PAL.gold : PAL.white);
     if (!quiet && b.hurtSfx <= 0) { Sfx.hit(); b.hurtSfx = 0.08; }
     if (b.hp <= 0) die();
   }
@@ -184,7 +184,7 @@ const BossShadow = (() => {
   function cut(color) {
     if (!casting()) return false;
     startStun(C().stunInterrupted);
-    FX.text(b.x, b.y - 36, '부적 차단!', color, 'bold', 1.2, -16);
+    FX.text(b.x, b.y - b.r - 30, '부적 차단!', color, 'bold', 1.2, -16);
     FX.shake(4);
     FX.inkScatter(b.x, b.y, 20, false);
     return true;
@@ -260,19 +260,20 @@ const BossShadow = (() => {
     const sx = b.x - cx, sy = b.y - cy;
     const hover = Math.round(Math.sin(b.anim * 2.4) * 1.5);
     g.fillStyle = 'rgba(28,26,36,0.4)';
-    g.fillRect(Math.round(sx - 10), Math.round(sy + 18), 20, 3);
+    const sp = SPR.shadow.spec, foot = sy + sp.h / 2, top = foot - sp.h;
+    g.fillRect(Math.round(sx - sp.w * 0.3), Math.round(foot - 3), Math.round(sp.w * 0.6), 3);
     // 반투명은 픽셀 느낌이 깨지므로, 사라지는 동안은 깜빡이는 빈도로 표현
     if (b.alpha < 1 && ((t * 30) | 0) % 3 >= Math.round(b.alpha * 3)) return;
     const anim = casting() ? 'cast' : 'move';
     const variant = b.flash > 0 ? 'flash' : b.freeze > 0 ? 'freeze' : null;
     const shakeX = b.state === 'aim' || (b.state === 'circle' && b.prog > 0.7) ? (((t * 40) | 0) % 2 ? 1 : -1) : 0;
-    drawSprite(g, 'shadow', anim, b.anim, sx + shakeX, sy + 20 + hover, Game.player.x < b.x, variant);
-    if (b.freeze > 0) g.drawImage(ICON.rope, Math.round(sx - 3), Math.round(sy - 28));
-    if (b.state === 'aim' || b.state === 'circle') drawText(g, '!', sx, sy - 46, 'big', PAL.red3, 'center', PAL.ink);
+    drawSprite(g, 'shadow', anim, b.anim, sx + shakeX, foot + hover, Game.player.x < b.x, variant);
+    if (b.freeze > 0) g.drawImage(ICON.rope, Math.round(sx - 3), Math.round(top - 8));
+    if (b.state === 'aim' || b.state === 'circle') drawText(g, '!', sx, top - 26, 'big', PAL.red3, 'center', PAL.ink);
     if (b.state === 'stun') {
       for (let k = 0; k < 3; k++) {
         const a = t * 5 + k * TAU / 3;
-        g.fillStyle = PAL.gold; g.fillRect(Math.round(sx + Math.cos(a) * 10), Math.round(sy - 25 + Math.sin(a) * 3), 2, 2);
+        g.fillStyle = PAL.gold; g.fillRect(Math.round(sx + Math.cos(a) * 14), Math.round(top + 4 + Math.sin(a) * 3), 2, 2);
       }
     }
   }

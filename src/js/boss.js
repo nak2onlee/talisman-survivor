@@ -14,7 +14,7 @@ const Boss = (() => {
   let cur = null;
   const kinds = () => ({1: BossDoltal, 2: BossShadow, 3: BossMukgwi});
   return {
-    spawn(act, px, py) { cur = kinds()[act] || BossDoltal; cur.spawn(px, py); },
+    spawn(act, px, py, hpMul = 1) { cur = kinds()[act] || BossDoltal; cur.spawn(px, py, hpMul); },
     update(dt, onTouch) { if (cur) cur.update(dt, onTouch); },
     hurt(dmg, quiet) { if (cur) cur.hurt(dmg, quiet); },
     ropeHit(dur) { if (cur) cur.ropeHit(dur); },
@@ -44,13 +44,13 @@ function drawBossBar(g, name, f, color = PAL.red, hi = PAL.red3) {
 const BossDoltal = (() => {
   let b = null;
 
-  function spawn(px, py) {
+  function spawn(px, py, hpMul = 1) {
     const C = CFG.boss, {w, h} = CFG.world;
     // 플레이어 위쪽 화면 밖에서 걸어 들어옴 (맵 위쪽 끝이면 아래쪽에서)
     const x = clamp(px, 60, w - 60);
-    let y = py - H / 2 - 30, dir = 1;
+    let y = py - H / 2 - C.r, dir = 1;
     if (y < 40) { y = py + H / 2 + 30; dir = -1; }
-    b = {x, y: clamp(y, 30, h - 30), enterDir: dir, r: C.r, hp: C.hp, maxHp: C.hp, state: 'enter', t: 2.2, dirX: 0, dirY: 1, left: 0,
+    b = {x, y: clamp(y, 30, h - 30), enterDir: dir, r: C.r, hp: C.hp * hpMul, maxHp: C.hp * hpMul, state: 'enter', t: 2.2, dirX: 0, dirY: 1, left: 0,
       flash: 0, freeze: 0, next: 2, anim: 0, pattern: 0, hurtSfx: 0};
     Sfx.bossWarn();
   }
@@ -102,7 +102,7 @@ const BossDoltal = (() => {
         b.x += b.dirX * step; b.y += b.dirY * step; b.left -= step;
         if (Math.random() < 0.6) FX.particle(b.x + rand(-10, 10), b.y + b.r, -b.dirX * 30, -10, 0.4, PAL.C, 2);
         const {w, h} = CFG.world;
-        const hitWall = b.x < 30 || b.y < 30 || b.x > w - 30 || b.y > h - 30;
+        const hitWall = b.x < b.r || b.y < b.r || b.x > w - b.r || b.y > h - b.r;
         if (b.left <= 0 || hitWall) {
           b.state = 'stun'; b.t = C.stun; FX.shake(5); Sfx.thud();
           FX.burst(b.x, b.y + b.r, 14, [PAL.C, PAL.A, PAL.ink2], 70, 0.5, 2, 80);
@@ -119,7 +119,7 @@ const BossDoltal = (() => {
         if (b.t <= 0) {
           const n = randi(C.summonCount[0], C.summonCount[1]) + (half ? 2 : 0);
           for (let k = 0; k < n; k++) {
-            const a = k / n * TAU, x = b.x + Math.cos(a) * 42, y = b.y + Math.sin(a) * 42;
+            const a = k / n * TAU, x = b.x + Math.cos(a) * (b.r + 30), y = b.y + Math.sin(a) * (b.r + 30);
             Game.spawnEnemy(ETYPE.JABGWI, x, y);
             FX.burst(x, y, 5, [PAL.ink, PAL.ink3], 40, 0.4);
           }
@@ -130,7 +130,7 @@ const BossDoltal = (() => {
       }
     }
     const {w, h} = CFG.world;
-    b.x = clamp(b.x, 24, w - 24); b.y = clamp(b.y, 24, h - 24);
+    b.x = clamp(b.x, b.r, w - b.r); b.y = clamp(b.y, b.r, h - b.r);
     touch(onTouch);
   }
   function touch(onTouch) {
@@ -181,20 +181,21 @@ const BossDoltal = (() => {
         g.fillRect(Math.round(x - b.dirY * 8), Math.round(y + b.dirX * 8), 2, 2);
         g.fillRect(Math.round(x + b.dirY * 8), Math.round(y - b.dirX * 8), 2, 2);
       }
-      drawText(g, '!', sx, sy - 48, 'big', PAL.red3, 'center', PAL.ink);
+      drawText(g, '!', sx, sy - SPR.boss.spec.h * 0.72 - 16, 'big', PAL.red3, 'center', PAL.ink);
     }
     // 그림자
     g.fillStyle = 'rgba(28,26,36,0.4)';
-    g.fillRect(Math.round(sx - 18), Math.round(sy + 22), 36, 4);
+    const sp = SPR.boss.spec, foot = sy + sp.h * 0.54, top = foot - sp.h;
+    g.fillRect(Math.round(sx - sp.w * 0.38), Math.round(foot - 4), Math.round(sp.w * 0.76), 5);
     const anim = b.state === 'tele' || b.state === 'charge' ? 'charge' : b.state === 'summon' ? 'summon' : 'move';
     const shakeX = b.state === 'tele' ? (((t * 40) | 0) % 2 ? 1 : -1) : 0;
     const variant = b.flash > 0 ? 'flash' : b.freeze > 0 ? 'freeze' : null;
-    drawSprite(g, 'boss', anim, b.anim, sx + shakeX, sy + 26, Game.player.x < b.x, variant);
-    if (b.freeze > 0) g.drawImage(ICON.rope, Math.round(sx - 3), Math.round(sy - 30));
+    drawSprite(g, 'boss', anim, b.anim, sx + shakeX, foot, Game.player.x < b.x, variant);
+    if (b.freeze > 0) g.drawImage(ICON.rope, Math.round(sx - 3), Math.round(top - 8));
     if (b.state === 'stun') {                // 빈틈: 머리 위에 별
       for (let k = 0; k < 3; k++) {
         const a = t * 5 + k * TAU / 3;
-        g.fillStyle = PAL.gold; g.fillRect(Math.round(sx + Math.cos(a) * 12), Math.round(sy - 30 + Math.sin(a) * 3), 2, 2);
+        g.fillStyle = PAL.gold; g.fillRect(Math.round(sx + Math.cos(a) * 16), Math.round(top + 2 + Math.sin(a) * 4), 2, 2);
       }
     }
   }

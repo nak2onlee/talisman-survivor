@@ -150,7 +150,7 @@ const Events = (() => {
     if (EN.countElite() >= CFG.elite.maxAlive[actIdx()]) return;
     const type = G.act >= 2 ? pick([ETYPE.GIANT, ETYPE.CHARGER, ETYPE.SPITTER]) : ETYPE.GIANT;
     const affixes = type === ETYPE.SPITTER || type === ETYPE.CHARGER ? [AFFIX.SHIELD, AFFIX.SPLIT] : [AFFIX.SHIELD, AFFIX.SPLIT, AFFIX.HASTE];   // 돌진·먹물 요괴는 질주 없음
-    const affix = pick(affixes), p = G.offscreenPos(30);
+    const affix = pick(affixes), p = G.offscreenPos(50);
     const i = G.spawnEnemy(type, p.x, p.y);
     if (i < 0) return;
     EN.makeElite(i, affix);

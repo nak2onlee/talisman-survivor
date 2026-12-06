@@ -113,7 +113,7 @@ const UI = (() => {
     // 얻은 진화
     EVOLUTIONS.filter(e => G.evo[e.id]).forEach((e, k) => g.drawImage(abilIcon(e.icon), 6 + k * 12, 30));
     // 시간, 처치 수
-    drawText(g, fmtTime(G.globalT()), W / 2, 7, 'body', PAL.cream, 'center', PAL.ink);
+    drawText(g, G.act === ENDLESS ? `무한 ${fmtTime(G.t)}` : fmtTime(G.globalT()), W / 2, 7, 'body', PAL.cream, 'center', PAL.ink);
     drawText(g, `처치 ${G.kills}`, W - 6, 7, 'small', PAL.cream, 'right', PAL.ink);
     if (G.god) drawText(g, '무적', W - 6, 19, 'small', PAL.gold, 'right', PAL.ink);
     Boss.drawHud(g);
@@ -184,11 +184,19 @@ const UI = (() => {
     }
     drawText(g, '그리기 서바이버', W / 2, 86, 'huge', PAL.cream, 'center', PAL.ink);
     drawText(g, '견습 봉인술사 서연, 붓으로 마을을 지키다', W / 2, 126, 'body', PAL.paperHi, 'center', PAL.ink);
-    buttonList(g, [
-      {label: '시작하기', action: () => Game.startNewGame()},
-      {label: '설정', action: () => { Game.menu = {page: 'settings', from: 'title'}; Game.state = 'pause'; resetSel(); }},
-    ], W / 2, 206);
-    drawText(g, 'WASD 이동 · 마우스 왼쪽 버튼을 누른 채 그려서 부적 발동', W / 2, 270, 'small', PAL.paperHi, 'center', PAL.ink);
+    const page = p => () => { Game.menu = {page: p, from: 'title'}; Game.state = 'pause'; resetSel(); };
+    const open = Records.endlessUnlocked;
+    // 두 줄: 왼쪽 (시작하기, 무한 모드, 그리기 연습), 오른쪽 (기록, 진화 도감, 설정)
+    const cols = [
+      [{label: '시작하기', action: () => Game.startNewGame()},
+       {label: open ? '무한 모드' : '무한 모드 (엔딩 후)', disabled: !open, action: () => Game.startEndless(false)},
+       {label: '그리기 연습', action: () => Game.startPractice()}],
+      [{label: '기록', action: page('records')}, {label: '진화 도감', action: page('codex')}, {label: '설정', action: page('settings')}]];
+    cols.forEach((col, c) => buttonList(g, col, W / 2 + (c ? 82 : -82), 192, 150, 18, 6));
+    const R = Records.data;
+    if (R.runs) drawText(g, `최고 점수 ${R.bestScore} · 최다 처치 ${R.mostKills} · 최고 도달 ${Records.reachText()}` + (open ? ` · 무한 ${fmtTime(R.endlessBest)}` : ''),
+      W / 2, 272, 'small', PAL.gold, 'center', PAL.ink);
+    drawText(g, 'WASD 이동 · 마우스 왼쪽 버튼을 누른 채 그려서 부적 발동', W / 2, 290, 'small', PAL.paperHi, 'center', PAL.ink);
     drawText(g, 'Galmuri by quiple, SIL Open Font License 1.1', W / 2, H - 14, 'small', PAL.paper2, 'center');
   }
 
@@ -345,6 +353,35 @@ const UI = (() => {
         y += 42;
       }
       buttonList(g, [{label: '뒤로', action: back}], W / 2, 300, 120);
+    } else if (page === 'records') {
+      panel(g, W / 2 - 170, 50, 340, 250);
+      drawText(g, '기록', W / 2, 62, 'big', PAL.ink, 'center');
+      const R = Records.data;
+      const rows = [['최고 점수', `${R.bestScore}`], ['최다 처치 수', `${R.mostKills}`], ['최고 도달', Records.reachText()],
+        ['무한 모드 최장 생존', Records.endlessUnlocked ? fmtTime(R.endlessBest) : '엔딩을 보면 열림'], ['엔딩을 본 횟수', `${R.clears}`], ['플레이한 판', `${R.runs}`]];
+      let y = 92;
+      for (const [k, v] of rows) {
+        drawText(g, k, W / 2 - 140, y, 'body', PAL.ink2); drawText(g, v, W / 2 + 140, y, 'body', PAL.ink, 'right');
+        pxRect(g, W / 2 - 140, y + 15, 280, 1, PAL.paper2); y += 22;
+      }
+      drawText(g, '기록은 이 브라우저에 저장됩니다', W / 2, 232, 'small', PAL.ink3, 'center');
+      buttonList(g, [{label: '뒤로', action: back}], W / 2, 266, 120);
+    } else if (page === 'codex') {
+      panel(g, W / 2 - 230, 40, 460, 270);
+      const found = EVOLUTIONS.filter(e => Records.codex[e.id]).length;
+      drawText(g, '진화 도감', W / 2, 52, 'big', PAL.ink, 'center');
+      drawText(g, `발견 ${found} / ${EVOLUTIONS.length} · 주 능력을 최대로, 짝 능력을 함께 가지면 진화한다`, W / 2, 76, 'small', PAL.ink2, 'center');
+      let y = 98;
+      for (const e of EVOLUTIONS) {
+        const got = Records.codex[e.id], [m, p] = e.needs.map(n => ABILITIES.find(a => a.id === n));
+        pxRect(g, W / 2 - 214, y, 24, 24, got ? PAL.ink : PAL.paper); pxFrame(g, W / 2 - 214, y, 24, 24, got ? PAL.gold : PAL.ink3);
+        g.drawImage(got ? abilIcon(e.icon) : ICON.iconLock, W / 2 - 207, y + 7);
+        drawText(g, got ? e.name : '???', W / 2 - 182, y, 'bold', got ? PAL.ink : PAL.ink3);
+        drawText(g, got ? `${m.name} 최대 + ${p.name}` : '재료: ??? + ???', W / 2 - 182, y + 15, 'small', got ? PAL.red2 : PAL.ink3);
+        paragraph(g, got ? e.desc() : '아직 발견하지 못한 진화. 어떤 두 능력을 함께 키우면 나타난다', W / 2 - 182, y + 28, 390, 'small', got ? PAL.ink2 : PAL.ink3, 11);
+        y += 62;
+      }
+      buttonList(g, [{label: '뒤로', action: back}], W / 2, 284, 120);
     } else if (page === 'evo') {
       panel(g, W / 2 - 230, 40, 460, 270);
       drawText(g, '진화 안내', W / 2, 52, 'big', PAL.ink, 'center');
@@ -419,28 +456,15 @@ const UI = (() => {
     dim(g, 0.7);
   }
 
-  // ---------- 죽었을 때 / 1막 완료
-  function drawDead(g) {
-    const G = Game, a = Math.min(0.75, G.deadT * 0.8);
-    dim(g, a, '40,10,16');
-    if (G.deadT < 0.8) return;
-    drawText(g, '서연이 쓰러졌다', W / 2, 90, 'huge', PAL.red3, 'center', PAL.ink);
-    drawText(g, `${ACTS[G.act].name} ${fmtTime(G.globalT())} · 처치 ${G.kills} · Lv ${G.level}`, W / 2, 132, 'body', PAL.cream, 'center', PAL.ink);
-    buttonList(g, [
-      {label: '이 막 처음부터', action: () => G.restartAct()},
-      {label: '처음부터', action: () => G.startNewGame()},
-    ], W / 2, 170, 160, 20, 8);
-    drawText(g, '"이 막 처음부터"는 막을 시작할 때의 레벨과 능력으로 다시 한다', W / 2, 236, 'small', PAL.paperHi, 'center', PAL.ink);
-  }
-  function drawClear(g) {
+  // ---------- 결과 화면 (막 완료 · 엔딩 · 쓰러짐 · 무한 모드 종료)
+  // rows: [이름, 값 또는 그리는 함수, 새 기록?]
+  function resultPanel(g, o) {
     const G = Game;
-    dim(g, 0.65);
     panel(g, W / 2 - 190, 24, 380, 312);
-    const final = G.act >= LAST_ACT;
-    drawText(g, final ? '새벽' : `${ACTS[G.act].name} 완료`, W / 2, 34, 'huge', final ? PAL.gold : PAL.red, 'center', final ? PAL.ink : null);
-    drawText(g, ACTS[G.act].clear, W / 2, 70, 'body', PAL.ink2, 'center');
-    // 그린 부적: 이름 대신 아이콘 + 횟수 (부적이 4개가 되면 이름으로는 줄에 다 안 들어감)
-    const casts = () => {
+    drawText(g, o.title, W / 2, 34, 'huge', o.titleColor, 'center', o.titleShadow || null);
+    drawText(g, o.sub, W / 2, 70, 'body', o.subColor || PAL.ink2, 'center');
+    let y = 94;
+    const casts = () => {                       // 그린 부적: 아이콘 + 횟수
       let x = W / 2 + 150;
       for (const k of G.unlocked.slice().reverse()) {
         const n = String(G.stats.casts[k] || 0), img = ICON[TALISMAN[k].icon];
@@ -449,12 +473,13 @@ const UI = (() => {
         x -= 12;
       }
     };
-    const rows = [['처치 수', `${G.kills}`], ['생존 시간', fmtTime(G.globalT())], ['도달 레벨', `Lv ${G.level}`], ['점수', `${G.score}`],
-      ['그린 부적', casts]];
-    let y = 94;
-    for (const [k, v] of rows) {
+    for (const [k, v, isNew] of o.rows.concat([['그린 부적', casts]])) {
       drawText(g, k, W / 2 - 150, y, 'body', PAL.ink2);
-      if (typeof v === 'function') v(); else drawText(g, v, W / 2 + 150, y, 'body', PAL.ink, 'right');
+      if (typeof v === 'function') v();
+      else {
+        drawText(g, v, W / 2 + 150, y, 'body', PAL.ink, 'right');
+        if (isNew && ((G.realTime * 3) | 0) % 3) drawText(g, '새 기록!', W / 2 + 150 - textWidth(v, 'body') - 8, y + 2, 'small', PAL.red, 'right');
+      }
       pxRect(g, W / 2 - 150, y + 15, 300, 1, PAL.paper2);
       y += 19;
     }
@@ -469,22 +494,116 @@ const UI = (() => {
       x += 24;
     }
     for (const a of owned) {
+      if (x > W / 2 + 130) break;                 // 칸이 넘치면 생략
       const img = abilIcon(a.icon);
-      pxRect(g, x, y, 20, 20, PAL.paper); pxFrame(g, x, y, 20, 20, PAL.ink);
+      pxRect(g, x, y, 20, 20, PAL.paper); pxFrame(g, x, y, 20, 20, a.variant ? PAL.U : PAL.ink);
       g.drawImage(img, x + 10 - (img.width >> 1), y + 10 - (img.height >> 1));
       drawText(g, String(G.abil[a.id]), x + 19, y + 12, 'small', PAL.red, 'right');
       x += 24;
     }
-    const next = G.act + 1;
-    let items;
-    if (next <= LAST_ACT) {
-      drawText(g, `다음: ${ACTS[next].name} 「${ACTS[next].place}」 · 체력을 절반 회복하고 이어서 한다`, W / 2, 254, 'small', PAL.ink3, 'center');
-      items = [{label: `${ACTS[next].name}으로`, action: () => G.startAct(next)}, {label: '타이틀로', action: () => G.toTitle()}];
-    } else {
-      drawText(g, '서연: "끝났어요, 스승님. 이제부터는… 제가 지킬게요."', W / 2, 254, 'small', PAL.red2, 'center');
-      items = [{label: '처음부터 다시', action: () => G.startNewGame()}, {label: '타이틀로', action: () => G.toTitle()}];
+    if (o.footer) drawText(g, o.footer, W / 2, 254, 'small', o.footerColor || PAL.ink3, 'center');
+    const n = o.items.length, gap = 8, total = n >= 3 ? 348 : 300, bw = Math.floor((total - gap * (n - 1)) / n);
+    o.items.forEach((it, k) => { const bi = addButton(Object.assign({x: W / 2 - total / 2 + k * (bw + gap), y: 276, w: bw, h: 20}, it)); drawButton(g, bi); });
+  }
+  function drawDead(g) {
+    const G = Game, a = Math.min(0.75, G.deadT * 0.8);
+    dim(g, a, '40,10,16');
+    if (G.deadT < 0.8) return;
+    const nr = (G.result && G.result.newRec) || {};
+    if (G.act === ENDLESS) {
+      resultPanel(g, {title: '무한 모드 종료', titleColor: PAL.U, sub: `끝나지 않는 밤을 ${fmtTime(G.t)} 버텼다`,
+        rows: [['버틴 시간', fmtTime(G.t), nr.endless], ['처치 수', `${G.kills}`, nr.kills], ['도달 레벨', `Lv ${G.level}`], ['점수', `${G.score}`, nr.score]],
+        footer: `무한 모드 최장 생존 ${fmtTime(Records.data.endlessBest)}`,
+        items: [{label: '다시 도전', action: () => G.startEndless(false)}, {label: '타이틀로', action: () => G.toTitle()}]});
+      return;
     }
-    items.forEach((it, i) => { const bi = addButton(Object.assign({x: W / 2 - 150 + i * 160, y: 276, w: 140, h: 20}, it)); drawButton(g, bi); });
+    resultPanel(g, {title: '서연이 쓰러졌다', titleColor: PAL.red3, sub: `${ACTS[G.act].name} · ${ACTS[G.act].place}`,
+      rows: [['도달', `${ACTS[G.act].name} ${fmtTime(G.globalT())}`, nr.reach], ['처치 수', `${G.kills}`, nr.kills], ['도달 레벨', `Lv ${G.level}`], ['점수', `${G.score}`, nr.score]],
+      footer: '"이 막 처음부터"는 막을 시작할 때의 레벨과 능력으로 다시 한다',
+      items: [{label: '이 막 처음부터', action: () => G.restartAct()}, {label: '처음부터', action: () => G.startNewGame()}, {label: '타이틀로', action: () => G.toTitle()}]});
+  }
+  function drawClear(g) {
+    const G = Game;
+    dim(g, 0.65);
+    const final = G.act >= LAST_ACT, next = G.act + 1, nr = (G.result && G.result.newRec) || {};
+    const rows = [['처치 수', `${G.kills}`, nr.kills], ['생존 시간', fmtTime(G.globalT())], ['도달 레벨', `Lv ${G.level}`], ['점수', `${G.score}`, nr.score]];
+    if (!final) {
+      resultPanel(g, {title: `${ACTS[G.act].name} 완료`, titleColor: PAL.red, sub: ACTS[G.act].clear, rows,
+        footer: `다음: ${ACTS[next].name} 「${ACTS[next].place}」 · 체력을 절반 회복하고 이어서 한다`,
+        items: [{label: `${ACTS[next].name}으로`, action: () => G.startAct(next)}, {label: '타이틀로', action: () => G.toTitle()}]});
+      return;
+    }
+    const firstClear = Records.data.clears === 1;
+    resultPanel(g, {title: '새벽', titleColor: PAL.gold, titleShadow: PAL.ink, sub: firstClear ? '무한 모드가 열렸다!' : ACTS[G.act].clear,
+      subColor: firstClear ? PAL.red : PAL.ink2, rows,
+      footer: '서연: "끝났어요, 스승님. 이제부터는… 제가 지킬게요."', footerColor: PAL.red2,
+      items: [{label: '무한 모드로 계속', action: () => G.startEndless(true)}, {label: '처음부터', action: () => G.startNewGame()}, {label: '타이틀로', action: () => G.toTitle()}]});
+  }
+
+  // ---------- 그리기 연습
+  const SHAPE_NAME = {slash: '직선·곡선', zigzag: '지그재그', circle: '원', square: '사각형', triangle: '삼각형'};
+  const PRACTICE = [
+    ['slash', '한 번에 쭉 긋기'], ['rope', '모서리를 또렷하게 네 번 꺾기'], ['seal', '시작점으로 돌아와 닫기'],
+    ['thunder', '크게 세 번 이상 꺾기'], ['bomb', '모서리 셋, 시작점으로 닫기']];
+  function drawPractice(g) {
+    buttons = [];
+    const G = Game, pr = G.practice;
+    Background.draw(g, Math.round(G.cam.x), Math.round(G.cam.y));
+    dim(g, 0.35);
+    // 지난 획들 (최근 것이 진함)
+    pr.results.slice().reverse().forEach((r, k, arr) => {
+      const newest = k === arr.length - 1;
+      g.globalAlpha = newest ? 1 : 0.35;
+      g.drawImage(r.img.cv, r.img.x - G.cam.x, r.img.y - G.cam.y);
+      g.globalAlpha = 1;
+    });
+    if (G.stroke) G.drawStroke(g, 0, 0);
+    drawText(g, '그리기 연습', 14, 8, 'big', PAL.cream, 'left', PAL.ink);
+    drawText(g, '요괴 없이 마음껏 그려 보세요 · 먹물은 줄지 않습니다 · R 지우기 · ESC 돌아가기', 14, 30, 'small', PAL.paperHi, 'left', PAL.ink);
+    // 오른쪽: 부적 다섯 가지 체크
+    const px = W - 182, py = 50;
+    panel(g, px, py, 172, 196);
+    drawText(g, `그려 본 부적 ${Object.keys(pr.done).length} / 5`, px + 86, py + 10, 'bold', PAL.ink, 'center');
+    PRACTICE.forEach(([k, tip], n) => {
+      const T = TALISMAN[k], y = py + 32 + n * 32, ok = pr.done[k];
+      g.drawImage(ICON[T.icon], px + 12, y + 2);
+      drawText(g, `${T.name} · ${T.shape}`, px + 28, y, 'small', ok ? PAL.ink : PAL.ink2);
+      drawText(g, tip, px + 28, y + 12, 'small', PAL.ink3);
+      if (ok) { pxRect(g, px + 150, y + 6, 2, 2, PAL.red); pxRect(g, px + 152, y + 8, 2, 2, PAL.red); for (let q = 0; q < 4; q++) pxRect(g, px + 154 + q * 2, y + 6 - q * 2, 2, 2, PAL.red); }
+    });
+    // 아래: 마지막 인식 결과
+    const last = pr.results[0];
+    panel(g, 10, H - 78, 400, 68);
+    if (!last) drawText(g, '마우스 왼쪽 버튼을 누른 채 도형을 그려 보세요', 24, H - 52, 'body', PAL.ink2);
+    else {
+      const res = last.res;
+      if (!last.t) {
+        drawText(g, '인식 실패', 24, H - 70, 'bold', PAL.red);
+        drawText(g, res.len != null && res.len < CFG.rec.minLen ? '선이 너무 짧습니다' : '모양을 알 수 없습니다', 24, H - 54, 'small', PAL.ink2);
+      } else {
+        const T = TALISMAN[last.t];
+        g.drawImage(ICON[T.icon], 22, H - 68);
+        drawText(g, `${SHAPE_NAME[res.type]} → ${T.name}`, 38, H - 70, 'bold', PAL.ink);
+        const d = [];
+        if (res.closed) {
+          d.push(`닫힘: ${{cross: '교차', gap: '끝점이 가까움', turn: '한 바퀴 돎'}[res.closedBy] || '-'}`);
+          d.push(`꼭짓점 ${res.corners}`); d.push(`둥근 정도 ${res.round.toFixed(2)}`); if (res.fill != null) d.push(`상자 채움 ${res.fill.toFixed(2)}`);
+        } else { d.push(`직선도 ${(res.straightness || 0).toFixed(2)}`); d.push(`반대로 꺾임 ${res.reversals || 0}번`); }
+        drawText(g, d.join(' · '), 24, H - 54, 'small', PAL.ink2);
+      }
+      drawText(g, '원은 모서리 없이 둥글게, 사각형은 모서리를 또렷하게 꺾으면 잘 구분된다', 24, H - 38, 'small', PAL.ink3);
+    }
+    // 버튼
+    const S = G.settings;
+    const b1 = addButton({x: W - 182, y: 254, w: 172, h: 18, label: `너그러운 판정: ${S.lenient ? '켬' : '끔'}`, action: () => { S.lenient = !S.lenient; G.saveSettings(); }});
+    drawButton(g, b1);
+    const b2 = addButton({x: W - 182, y: 278, w: 172, h: 18, label: '지우기 (R)', action: () => { pr.results = []; }});
+    drawButton(g, b2);
+    const b3 = addButton({x: W - 182, y: 302, w: 172, h: 18, label: '돌아가기 (ESC)', action: () => G.toTitle()});
+    drawButton(g, b3);
+    // 그리는 중: 커서 옆에 지금 인식된 부적
+    if (G.stroke && G.preview) { const m = Input.mouse, img = ICON[TALISMAN[G.preview].icon]; pxRect(g, m.x + 8, m.y + 4, img.width + 2, img.height + 2, PAL.cream); g.drawImage(img, m.x + 9, m.y + 5); }
+    if (sel >= buttons.length) sel = Math.max(0, buttons.length - 1);
   }
 
   // ---------- 상태별 덮개 화면
@@ -519,6 +638,6 @@ const UI = (() => {
     lines.forEach((l, i) => drawText(g, l, 7, 30 + i * 11, 'small', PAL.soul));
   }
 
-  return {update, cursorMsg, click, activate, navKey, resetSel, drawHud, drawCursor, drawTitle, drawOverlay, drawDebug,
+  return {update, cursorMsg, click, activate, navKey, resetSel, drawHud, drawCursor, drawTitle, drawOverlay, drawDebug, drawPractice,
     get buttons() { return buttons; }};
 })();

@@ -80,7 +80,7 @@ const CFG = {
       range: 125, windup: 0.65, dashSpeed: 235, dashTime: 0.6, recover: 1.3},
     goblin: {hp: 26, speed: 70, r: 6, xp: 10},                                         // 보물 도깨비 (돌발 사건)
     shell: {hp: 10, hpPerMin: 1, speed: 20, r: 8, xp: 5},                               //   폭부 안에 들면 한 번에 깨지고 쓰러짐                             // 갑각 요괴 (3막): 폭발로만 껍질이 깨짐
-    chunk: {hp: 70, speed: 24, r: 12, xp: 15},                                          // 묵귀의 먹 덩어리 (보스 2단계)
+    chunk: {hp: 70, speed: 24, r: 21, xp: 15},                                          // 묵귀의 먹 덩어리 (보스 2단계)
     spitter: {hp: 8, hpPerMin: 1.5, speed: 24, r: 6, xp: 4,                            // 먹물: 거리를 두고 먹물을 뱉음
       keepMin: 105, keepMax: 165, fireEvery: 3.4, windup: 0.6, shotSpeed: 74},
   },
@@ -135,6 +135,25 @@ const CFG = {
       bossSpawnMul: 0.3,
       restAfterBoss: 5,
     },
+    // 무한 모드 (엔딩 뒤). start는 시작할 때 정함 (엔딩에서 이어하면 600, 새로 하면 0)
+    4: {
+      start: 0,
+      bossAt: Infinity,
+      jabgwiRate: t => 1.0 + t * 0.012,
+      giantFirst: 25, giantEvery: t => Math.max(6, 15 - t * 0.02),
+      rings: Array.from({length: 60}, (_, k) => 50 + k * 75),
+      ringCount: t => Math.min(40, 16 + Math.floor(t / 20)),
+      swarmFirst: 10, swarmEvery: t => Math.max(5, 12 - t * 0.02), swarmSize: t => Math.min(24, 8 + Math.floor(t / 25)),
+      chargerFirst: 30, chargerEvery: t => Math.max(3, 9 - t * 0.015),
+      spitterFirst: 45, spitterEvery: t => Math.max(6, 13 - t * 0.015), spitterMax: 8,
+      shellFirst: 60, shellEvery: t => Math.max(4, 10 - t * 0.015),
+      bossSpawnMul: 0.6,
+      restAfterBoss: 0,
+      hpRamp: t => 1 + t / 240,               // 요괴 체력 배율: 4분마다 +100%
+      endlessBossFirst: 90, endlessBossEvery: 100,
+      endlessBosses: [1, 2],                  // 돌탈 수문장 → 스승의 그림자 → ... (묵귀는 엔딩 보스라 제외)
+      endlessBossHpUp: 0.6,                   // 돌아올 때마다 체력 +60%
+    },
   },
 
   // 1막 보스 돌탈 수문장
@@ -178,12 +197,12 @@ const CFG = {
   // 3막 최종 보스 묵귀: ① 번지는 먹 → ② 갈라지는 몸 → ③ 핵 봉인
   mukgwi: {
     hp: 560,                       // 1단계 체력 (다 깎으면 몸이 갈라짐)
-    r: 22, speed: 14,
+    r: 46, speed: 14,
     arena: {start: 330, min: 180, shrink: 55, p3: 230, drain: 40, hurtEvery: 1.4},   // 먹물 원: 시작 반지름 → 최소, 줄어드는 시간(초), 3단계 반지름
     volley: {every: [3.2, 2.4], shots: [8, 12], speed: 70},                        // 먹물 탄 사방 발사
     summon: {every: 11, shells: 2, swarm: 6},
     chunks: 3,                     // 2단계: 껍질 덮인 먹 덩어리 수
-    core: {r: 13, speed: 22, seals: 3, minR: 52, stun: 1.4, volleyEvery: 3.6},       // 3단계: 거대 봉인진 3번 (반지름 minR 이상)
+    core: {r: 16, speed: 22, seals: 3, minR: 52, stun: 1.4, volleyEvery: 3.6},       // 3단계: 거대 봉인진 3번 (반지름 minR 이상)
     xp: 80,
   },
 
@@ -280,8 +299,8 @@ const SPRITE_SPECS = {
   spitter: {w: 14, h: 14, anims: {move: [0, 1], spit: [2]}, fps: {move: 3, spit: 1}},
   goblin:  {w: 14, h: 14, anims: {move: [0, 1]}, fps: {move: 10}},
   shell:   {w: 16, h: 16, anims: {move: [0, 1], broken: [2, 3]}, fps: {move: 3, broken: 5}},
-  chunk:   {w: 24, h: 24, anims: {move: [0, 1], broken: [2, 3]}, fps: {move: 3, broken: 4}},
-  mukgwi:  {w: 64, h: 64, anims: {move: [0, 1], cast: [2], split: [3]}, fps: {move: 2, cast: 1, split: 1}},
-  core:    {w: 24, h: 24, anims: {move: [0, 1]}, fps: {move: 4}},
+  chunk:   {w: 48, h: 48, anims: {move: [0, 1], broken: [2, 3]}, fps: {move: 3, broken: 4}},
+  mukgwi:  {w: 128, h: 128, anims: {move: [0, 1], cast: [2], split: [3]}, fps: {move: 2, cast: 1, split: 1}},
+  core:    {w: 36, h: 36, anims: {move: [0, 1]}, fps: {move: 4}},
   shadow:  {w: 32, h: 40, anims: {move: [0, 1], cast: [2]}, fps: {move: 2, cast: 1}},
 };

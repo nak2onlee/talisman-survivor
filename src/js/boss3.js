@@ -88,7 +88,7 @@ const BossMukgwi = (() => {
         b.state = 'idle';
         const n = S.chunks;
         for (let k = 0; k < n; k++) {
-          const a = k / n * TAU + 0.5, i = Game.spawnEnemy(ETYPE.CHUNK, b.x + Math.cos(a) * 34, b.y + Math.sin(a) * 26);
+          const a = k / n * TAU + 0.5, i = Game.spawnEnemy(ETYPE.CHUNK, b.x + Math.cos(a) * (b.r + 14), b.y + Math.sin(a) * (b.r + 6));
           if (i >= 0) { EN.tag[i] = BOSS_TAG; EN.vx[i] = Math.cos(a) * 220; EN.vy[i] = Math.sin(a) * 160; }
         }
         FX.shake(8); Sfx.bomb();
@@ -148,7 +148,7 @@ const BossMukgwi = (() => {
     }
     dmg *= (1 + 0.1 * Game.util.dmg) * (b.freeze > 0 ? ropeVulnMul() : 1);
     b.hp -= dmg; b.flash = 0.1;
-    FX.damage(b.x + rand(-12, 12), b.y - 36, dmg, PAL.white);
+    FX.damage(b.x + rand(-16, 16), b.y - b.r - 14, dmg, PAL.white);
     if (!quiet && b.hurtSfx <= 0) { Sfx.hit(); b.hurtSfx = 0.08; }
     if (b.hp <= 0) startSplit();
   }
@@ -185,16 +185,17 @@ const BossMukgwi = (() => {
       const shake = b.coreStun > 0 ? (((t * 40) | 0) % 2 ? 1 : -1) : 0;
       pxCircle(g, sx, sy, 16 + (((t * 4) | 0) % 2), PAL.red3);                    // 맥박치는 붉은 고리
       for (let k = 0; k < b.sealed; k++) pxCircle(g, sx, sy, 20 + k * 4, PAL.red); // 이미 감긴 봉인 고리
-      drawSprite(g, 'core', 'move', b.anim, sx + shake, sy + 12, false, b.flash > 0 ? 'flash' : null);
+      drawSprite(g, 'core', 'move', b.anim, sx + shake, sy + SPR.core.spec.h / 2, false, b.flash > 0 ? 'flash' : null);
       return;
     }
-    g.fillStyle = 'rgba(14,10,22,0.45)'; g.fillRect(Math.round(sx - 26), Math.round(sy + 26), 52, 5);
+    const sp = SPR.mukgwi.spec, foot = sy + sp.h / 2, top = foot - sp.h;
+    g.fillStyle = 'rgba(14,10,22,0.45)'; g.fillRect(Math.round(sx - sp.w * 0.4), Math.round(foot - 8), Math.round(sp.w * 0.8), 6);
     const anim = b.phase === 2 || b.state === 'split' ? 'split' : b.state === 'cast' ? 'cast' : 'move';
     const shakeX = b.state === 'split' || b.state === 'cast' ? (((t * 40) | 0) % 2 ? 1 : -1) : 0;
     const variant = b.flash > 0 ? 'flash' : b.freeze > 0 ? 'freeze' : null;
-    drawSprite(g, 'mukgwi', anim, b.anim, sx + shakeX, sy + 32 + Math.round(Math.sin(b.anim * 1.6) * 2), Game.player.x < b.x, variant);
-    if (b.state === 'cast') drawText(g, '!', sx, sy - 52, 'big', PAL.red3, 'center', PAL.ink);
-    if (b.phase === 2 && ((t * 3) | 0) % 2) drawText(g, '폭부로 덩어리를!', sx, sy - 50, 'small', PAL.o, 'center', PAL.ink);
+    drawSprite(g, 'mukgwi', anim, b.anim, sx + shakeX, foot + Math.round(Math.sin(b.anim * 1.6) * 2), Game.player.x < b.x, variant);
+    if (b.state === 'cast') drawText(g, '!', sx, top - 20, 'big', PAL.red3, 'center', PAL.ink);
+    if (b.phase === 2 && ((t * 3) | 0) % 2) drawText(g, '폭부로 덩어리를!', sx, top - 14, 'small', PAL.o, 'center', PAL.ink);
   }
   // 먹물 원 바깥을 덮는 먹 (화면 좌표, 줄마다 왼쪽·오른쪽만 칠함 → 빠름)
   function drawOver(g, cx, cy, t) {

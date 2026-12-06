@@ -26,7 +26,12 @@ const ACTS = {
     hints: ['갑각 요괴의 껍질은 폭부의 폭발로만 깨진다 · 깨진 뒤에는 무엇으로든 쓰러뜨릴 수 있다',
       '지금까지 익힌 부적을 모두 쓸 수 있다 · 묵귀를 쓰러뜨리면 끝난다']},
 };
-const LAST_ACT = 3;          // 지금 만들어진 마지막 막
+// 무한 모드: 엔딩을 본 뒤 열림. 시간이 지날수록 강해지고, 보스가 더 강해져서 돌아온다
+ACTS[4] = {name: '무한 모드', place: '끝나지 않는 밤', unlocked: ['slash', 'rope', 'seal', 'thunder', 'bomb'], newTalismans: [],
+  ring: ['요괴 무리가 둘러싼다!', '크게 그려 한꺼번에 쓸어버려라'],
+  boss: ['보스가 돌아왔다', '더 강해졌다'], defeat: ['다시 쓰러뜨렸다', '요괴는 끝없이 몰려온다'], clear: '', hints: []};
+const LAST_ACT = 3;          // 본편의 마지막 막
+const ENDLESS = 4;
 
 const Game = {
   state: 'title',
@@ -107,6 +112,7 @@ const Game = {
     this.spawnAcc = 0; this.nextGiant = A.giantFirst; this.ringsDone = 0;
     this.nextSwarm = A.swarmFirst ?? Infinity; this.nextCharger = A.chargerFirst ?? Infinity; this.nextSpitter = A.spitterFirst ?? Infinity;
     this.nextShell = A.shellFirst ?? Infinity;
+    this.nextBoss = A.endlessBossFirst ?? Infinity; this.bossCycle = 0;
     this.stats = {casts: {}, startKills: this.kills};
     this.banner = null; this.lastRec = null;
   },
@@ -126,6 +132,27 @@ const Game = {
     this.state = 'intro'; this.introT = 0;
     UI.resetSel();
   },
+  // ---------- 무한 모드. carry: 엔딩 직후 이어서 (레벨·능력 유지), 아니면 타이틀에서 새로 시작
+  startEndless(carry) {
+    const P = this.player;
+    if (!carry) this.newRun();
+    CFG.acts[ENDLESS].start = carry ? 600 : 0;        // 요괴 체력 계산용 "게임 전체 시간"
+    this.act = ENDLESS;
+    if (carry) P.hp = Math.min(P.maxHp, P.hp + Math.ceil(P.maxHp / 2));
+    this.endlessCarry = !!carry;
+    this.takeSnapshot();
+    this.resetAct();
+    UI.resetSel();
+    this.beginPlay();
+  },
+  // ---------- 그리기 연습: 요괴 없이 도형을 그려 보고 인식 결과를 확인
+  startPractice() {
+    this.newRun(); this.act = 1; this.resetAct();
+    this.unlocked = ACTS[ENDLESS].unlocked.slice();
+    this.cam.x = CFG.world.w / 2 - W / 2; this.cam.y = CFG.world.h * 0.72 - H / 2 - 20;
+    this.practice = {results: [], done: {}};
+    this.state = 'practice'; UI.resetSel();
+  },
   skipTo(n) {
     for (let a = 1; a < n; a++) {
       this.act = a; this.unlocked = ACTS[a].unlocked.slice();
@@ -138,11 +165,22 @@ const Game = {
   restartAct() { this.restoreSnapshot(); this.resetAct(); this.beginPlay(); },
   beginPlay() {
     this.state = 'play';
+    if (this.act === ENDLESS) {
+      this.banner = {text: '무한 모드 · 끝나지 않는 밤', sub: '얼마나 오래 버틸 수 있을까', t: 0, life: 3, color: PAL.U};
+      return;
+    }
     this.banner = {text: `${ACTS[this.act].name} · ${ACTS[this.act].place}`, sub: '요괴가 몰려온다. 붓을 들어라', t: 0, life: 3, color: PAL.cream};
   },
 
   // ---------- 요괴 등장
-  spawnEnemy(type, x, y) { return EN.spawn(type, clamp(x, 10, CFG.world.w - 10), clamp(y, 10, CFG.world.h - 10), this.globalT()); },
+  spawnEnemy(type, x, y) {
+    const i = EN.spawn(type, clamp(x, 10, CFG.world.w - 10), clamp(y, 10, CFG.world.h - 10), this.globalT());
+    if (i >= 0 && this.act === ENDLESS) {            // 무한 모드: 시간이 갈수록 체력이 계속 오름
+      const m = this.actCfg().hpRamp(this.t);
+      EN.hp[i] = EN.maxHp[i] = Math.round(EN.maxHp[i] * m);
+    }
+    return i;
+  },
   offscreenPos(margin = 24) {
     const {w, h} = CFG.world, c = this.cam;
     for (let k = 0; k < 10; k++) {
@@ -163,7 +201,7 @@ const Game = {
     this.spawnAcc += A.jabgwiRate(t) * (this.bossSpawned ? A.bossSpawnMul : 1) * dt;
     while (this.spawnAcc >= 1) { this.spawnAcc -= 1; const p = this.offscreenPos(); this.spawnEnemy(ETYPE.JABGWI, p.x, p.y); }
     if (!this.bossSpawned && t >= this.nextGiant) {
-      const p = this.offscreenPos(30); this.spawnEnemy(ETYPE.GIANT, p.x, p.y);
+      const p = this.offscreenPos(50); this.spawnEnemy(ETYPE.GIANT, p.x, p.y);
       this.nextGiant = t + A.giantEvery(t);
     }
     // 2막: 떼거리 요괴는 한 덩어리로 몰려옴 → 뇌부 한 획으로 쓸어버릴 기회
@@ -196,6 +234,15 @@ const Game = {
       }
       this.banner = {text: act.ring[0], sub: act.ring[1], t: 0, life: 2.2, color: PAL.red3, small: true};
     }
+    if (this.act === ENDLESS) {                      // 무한 모드: 보스가 번갈아 더 강해져서 돌아옴
+      if (!this.bossSpawned && t >= this.nextBoss) {
+        const kind = A.endlessBosses[this.bossCycle % A.endlessBosses.length], mul = 1 + A.endlessBossHpUp * this.bossCycle;
+        this.bossSpawned = true; this.bossCycle++;
+        Boss.spawn(kind, this.player.x, this.player.y, mul);
+        this.banner = {text: `${Boss.name} 귀환`, sub: `체력 ×${mul.toFixed(1)} · ${this.bossCycle}번째 보스`, t: 0, life: 3, color: PAL.P};
+      }
+      return;
+    }
     if (!this.bossSpawned && t >= A.bossAt) {
       this.bossSpawned = true;
       Boss.spawn(this.act, this.player.x, this.player.y);
@@ -203,6 +250,11 @@ const Game = {
     }
   },
   onBossDefeated() {
+    if (this.act === ENDLESS) {                      // 무한 모드: 끝나지 않고 다음 보스를 기다림
+      this.bossSpawned = false; this.nextBoss = this.t + this.actCfg().endlessBossEvery;
+      this.banner = {text: '보스를 쓰러뜨렸다', sub: '요괴는 끝없이 몰려온다', t: 0, life: 2.5, color: PAL.cream};
+      return;
+    }
     this.bossDefeated = true; this.restT = this.actCfg().restAfterBoss;
     // 남은 요괴는 먹으로 흩어짐
     for (let i = 0; i < EN.n; i++) if (!EN.dead[i]) Talismans.hurtEnemy(i, 9999, PAL.cream);
@@ -227,7 +279,15 @@ const Game = {
   onDeath() {
     this.cancelStroke();
     this.state = 'dead'; this.deadT = 0;
+    this.result = this.submitRecords(false);
     FX.inkScatter(this.player.x, this.player.y - heroMid(), 40, true);
+  },
+
+  // 판이 끝났을 때 기록 저장 → 새 기록 표시용 결과
+  submitRecords(cleared) {
+    const endless = this.act === ENDLESS;
+    const newRec = Records.submit({score: this.score, kills: this.kills, act: this.act, globalT: this.globalT(), cleared, endless, endlessT: this.t});
+    return {newRec, endless, cleared};
   },
 
   // ---------- 경험치·레벨업
@@ -247,7 +307,8 @@ const Game = {
     Sfx.evolve();
     FX.flash(0.4, PAL.gold); FX.shake(6);
     for (let k = 0; k < 3; k++) FX.burst(P.x, P.y - heroMid(), 24, [PAL.gold, PAL.white, PAL.red3, PAL.o], 70 + k * 50, 0.9);
-    this.banner = {text: `진화! ${def.name}`, sub: def.desc(), t: 0, life: 3.4, color: PAL.gold};
+    const first = Records.discover(def.id);
+    this.banner = {text: `진화! ${def.name}`, sub: first ? '진화 도감에 새로 기록되었다' : def.desc(), t: 0, life: 3.4, color: PAL.gold};
   },
   choose(i) {
     const c = this.choices[i];
@@ -260,6 +321,7 @@ const Game = {
 
   // ---------- 그리기
   startStroke(p) {
+    if (this.state === 'practice') this.ink = this.inkMax();   // 연습: 먹물 무한
     if (this.ink < CFG.ink.minStart) {
       UI.cursorMsg('먹물 부족!', PAL.red3); Sfx.noInk(); return;
     }
@@ -283,7 +345,7 @@ const Game = {
       if (!s.broke) {
         const last = s.pts[s.pts.length - 1], d = Math.hypot(p.x - last.x, p.y - last.y);
         if (d < 1) continue;
-        const cost = d * CFG.ink.costPerPx;
+        const cost = this.state === 'practice' ? 0 : d * CFG.ink.costPerPx;
         let q = p;
         if (this.ink < cost) {                       // 먹물이 떨어짐: 남은 만큼만 긋고 획은 유지
           const f = this.ink / cost;
@@ -312,8 +374,18 @@ const Game = {
     this.stroke = null; Sfx.brushStop();
     const res = Recognizer.analyze(s.pts, this.recOpts());
     if (this.debug) this.logStroke(s.pts, res);
+    if (this.state === 'practice') { this.practiceResult(s.pts, res); return; }
     const out = Talismans.cast(res);
     this.lastRec = {res, out, t: 2.5};
+  },
+  // 그리기 연습: 결과를 기록하고 획을 부적 색으로 잠시 보여 줌
+  practiceResult(pts, res) {
+    const pr = this.practice, t = res.type !== 'none' ? SHAPE_TO_TALISMAN[res.type] : null;
+    const color = {slash: [PAL.white, PAL.cream], seal: [PAL.red, PAL.red2], rope: [PAL.Y, PAL.y], thunder: [PAL.J, PAL.j], bomb: [PAL.e, PAL.t]}[t] || [PAL.ink3, PAL.inkWash];
+    const img = renderStroke(res.poly || pts, color[0], color[1], 3, !!res.closed);
+    pr.results.unshift({res, t, img, age: 0});
+    if (pr.results.length > 4) pr.results.pop();
+    if (t) { if (!pr.done[t]) Sfx.levelUp(); pr.done[t] = true; Sfx.pick(); } else Sfx.fizzle();
   },
   // 일시정지 등으로 획 취소: 쓴 먹물을 돌려받음
   cancelStroke() {
@@ -345,7 +417,7 @@ const Game = {
     UI.resetSel();
   },
   closePause() { if (this.state === 'pause') { this.state = this.menu.from; UI.resetSel(); } },
-  toTitle() { this.cancelStroke(); this.newRun(); this.resetAct(); this.state = 'title'; UI.resetSel(); },
+  toTitle() { this.cancelStroke(); this.newRun(); this.resetAct(); this.practice = null; this.state = 'title'; UI.resetSel(); },
 
   // ---------- 입력
   onKey(code) {
@@ -376,6 +448,9 @@ const Game = {
       else if (code === 'Space' && this.menu.page === 'main') this.closePause();
       else if (code === 'Enter' || code === 'Space') UI.activate();
       else UI.navKey(code);
+    } else if (st === 'practice') {
+      if (code === 'Escape') { this.cancelStroke(); this.toTitle(); }
+      else if (code === 'KeyR' && this.practice) { this.practice.results = []; }
     } else if (st === 'dead' || st === 'clear') {
       if (code === 'Enter' || code === 'Space') UI.activate(); else UI.navKey(code);
     }
@@ -400,11 +475,12 @@ const Game = {
   },
   onPointerDown(p) {
     if (this.state === 'play') this.startStroke(p);
+    else if (this.state === 'practice') { if (!UI.click(p)) this.startStroke(p); }
     else if (this.state === 'intro') this.beginPlay();
     else UI.click(p);
   },
-  onPointerMove(list) { if (this.stroke && this.state === 'play') this.extendStroke(list); },
-  onPointerUp() { if (this.stroke && this.state === 'play') this.finishStroke(); },
+  onPointerMove(list) { if (this.stroke && (this.state === 'play' || this.state === 'practice')) this.extendStroke(list); },
+  onPointerUp() { if (this.stroke && (this.state === 'play' || this.state === 'practice')) this.finishStroke(); },
   onBlur() { if (this.state === 'play' || this.state === 'levelup') this.openPause(); },
 
   // ---------- 업데이트
@@ -417,7 +493,17 @@ const Game = {
     else if (this.state === 'intro') this.introT += dt;
     else if (this.state === 'dead') { this.deadT += dt; FX.update(dt, dt); }
     else if (this.state === 'clear' || this.state === 'title') FX.update(dt, dt);
+    else if (this.state === 'practice') this.updatePractice(dt);
     if (this.lastRec) { this.lastRec.t -= dt; if (this.lastRec.t <= 0) this.lastRec = null; }
+  },
+  updatePractice(dt) {
+    if (!this.practice) return;
+    for (const r of this.practice.results) r.age += dt;
+    if (this.stroke && (this.previewT -= dt) <= 0) {
+      this.previewT = 0.1;
+      const res = this.stroke.pts.length > 3 ? Recognizer.analyze(this.stroke.pts, this.recOpts()) : null;
+      this.preview = res && res.type !== 'none' ? SHAPE_TO_TALISMAN[res.type] : null;
+    }
   },
   updatePlay(dt) {
     const drawing = !!this.stroke;
@@ -477,6 +563,7 @@ const Game = {
     if (this.bossDefeated && (this.restT -= dt) <= 0 && this.state === 'play') {
       this.cancelStroke();
       this.state = 'clear'; UI.resetSel();
+      this.result = this.act >= LAST_ACT ? this.submitRecords(true) : null;   // 엔딩: 기록 저장
     }
   },
 
@@ -484,6 +571,7 @@ const Game = {
   render(g) {
     const st = this.state;
     if (st === 'title') { UI.drawTitle(g); return; }
+    if (st === 'practice') { UI.drawPractice(g); return; }
     if (st === 'pause' && this.menu.from === 'title') { UI.drawOverlay(g); return; }   // 타이틀에서 연 설정
     const sh = FX.S.shake > 0.5 ? FX.S.shake : 0;
     const ox = sh ? Math.round(rand(-sh, sh) * 0.5) : 0, oy = sh ? Math.round(rand(-sh, sh) * 0.5) : 0;

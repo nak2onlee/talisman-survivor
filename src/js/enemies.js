@@ -276,7 +276,7 @@ const EN = (() => {
         if (A.elite[i]) drawEliteTag(g, i, sx, sy, spec, t);
         // 체력이 많은 요괴는 체력 막대
         if ((type === ETYPE.GIANT || type === ETYPE.CHARGER || type === ETYPE.SPITTER || type === ETYPE.GOBLIN || type >= ETYPE.SHELL || A.elite[i]) && A.hp[i] < A.maxHp[i]) {
-          const bw = type === ETYPE.GIANT || type === ETYPE.CHUNK ? 20 : 12, f = A.hp[i] / A.maxHp[i];
+          const bw = type === ETYPE.GIANT || type === ETYPE.CHUNK ? Math.max(20, Math.round(spec.w * 0.45)) : 12, f = A.hp[i] / A.maxHp[i];
           pxRect(g, sx - bw / 2 - 1, sy - spec.h / 2 - 5, bw + 2, 3, PAL.ink);
           pxRect(g, sx - bw / 2, sy - spec.h / 2 - 4, Math.max(1, bw * f), 1, PAL.red3);
         }
