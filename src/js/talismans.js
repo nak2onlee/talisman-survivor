@@ -409,13 +409,34 @@ const Talismans = (() => {
     Hazards.cutByPoly(poly);
     effects.push({kind: 'rope', age: 0, life: dur, img: ropeImage(poly, lv), flash: renderStroke(poly, PAL.white, PAL.cream, 2, true)});
     if (Game.evo.blade) {                       // 칼날 금줄: 묶어 둔 동안 안을 계속 벰
-      marks.push({kind: 'blade', poly, ring, dps: EVO.blade.dps, t: dur, max: dur, tick: 0, img: renderStroke(poly, PAL.white, PAL.L, 1, true)});
+      marks.push({kind: 'blade', poly, ring, per: Recognizer.pathLen(ring), dps: EVO.blade.dps, t: dur, max: dur, tick: 0,
+        img: renderStroke(poly, PAL.white, PAL.L, 1, true), glow: renderStroke(scalePoly(poly, 1.04), PAL.J, PAL.Y, 2, true)});
+      const Rr = Math.max(16, Math.sqrt(Recognizer.polyArea(poly) / Math.PI));
+      effects.push({kind: 'greatSeal', age: 0, life: 0.5, imgs: [1.06, 1.14, 1.22].map(k => renderStroke(scalePoly(poly, k), PAL.white, PAL.Y, 1, true))});
+      const bb = bboxOf(poly, -4);                // 결계 안을 가로지르는 큰 X자 칼날
+      for (const [a, b2] of [[{x: bb.x0, y: bb.y0}, {x: bb.x1, y: bb.y1}], [{x: bb.x1, y: bb.y0}, {x: bb.x0, y: bb.y1}]]) cutFx(a, b2, 3, 0.3);
+      FX.alongLine(ring, 40, PAL.white, -60, 0.5);
+      FX.flash(0.1, PAL.white); Sfx.slash();
     }
     if (hits >= 5) FX.shake(2);
     Sfx.rope();
     return hits;
   }
 
+  // 고리를 따라 거리 d인 점
+  function pointAlong(ring, per, d) {
+    for (let i = 1; i < ring.length; i++) {
+      const a = ring[i - 1], b = ring[i], l = Math.hypot(b.x - a.x, b.y - a.y);
+      if (d <= l) { const f = d / (l || 1); return {x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f}; }
+      d -= l;
+    }
+    return ring[ring.length - 1];
+  }
+  // 하얀 칼날 선 효과 (칼날 금줄)
+  function cutFx(a, b, thick, life) {
+    const line = [a, {x: (a.x + b.x) / 2 + rand(-1, 1), y: (a.y + b.y) / 2 + rand(-1, 1)}, b];
+    effects.push({kind: 'cut', age: 0, life, img: renderStroke(line, PAL.white, PAL.J, thick, false), core: renderStroke(line, PAL.white, PAL.white, Math.max(1, thick - 1), false)});
+  }
   // 연쇄 폭부의 작은 폭발 하나 (폭발이라 껍질도 깸)
   function chainBlast(bl) {
     const C = EVO.chainbomb;
@@ -427,9 +448,11 @@ const Talismans = (() => {
       }
       if (Boss.hittable() && Boss.pointHit(bl.x, bl.y, C.radius)) Boss.hurt(bl.dmg);
     } finally { src = null; }
-    effects.push({kind: 'ring', age: 0, life: 0.3, x: bl.x, y: bl.y, r: C.radius, color: PAL.o});
-    FX.burst(bl.x, bl.y, 12, [PAL.o, PAL.e, PAL.t], 80, 0.4, 2);
-    FX.shake(2); Sfx.thud();
+    effects.push({kind: 'boom', age: 0, life: 0.45, x: bl.x, y: bl.y, r: C.radius});
+    FX.burst(bl.x, bl.y, 22, [PAL.o, PAL.e, PAL.t, PAL.white], 110, 0.5, 2);
+    for (let q = 0; q < 6; q++) FX.particle(bl.x + rand(-8, 8), bl.y + rand(-6, 6), rand(-15, 15), rand(-40, -15), rand(0.5, 0.9), pick([PAL.ink3, PAL.inkWash, PAL.ink2]));   // 먹 연기
+    FX.shake(3); Sfx.thud();
+    if (bl.last) { FX.flash(0.12, PAL.e); Sfx.bomb(); }
   }
   // ---- 폭부: 삼각형 안에 피해 → 그 자리에서 바깥으로 폭발 (갑각 요괴의 껍질을 깨는 유일한 방법)
   function castBomb(polyRaw) {
@@ -468,7 +491,9 @@ const Talismans = (() => {
       const C = EVO.chainbomb, a0 = Math.random() * TAU;
       for (let k = 0; k < C.count; k++) {
         const a = a0 + k / C.count * TAU, d = R + blast + C.out;
-        blasts.push({x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d * 0.8, t: 0.12 + k * C.gap, dmg: T.bombBlastDmg * mul * C.mul});
+        const bl = {x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d * 0.8, t: 0.12 + k * C.gap, dmg: T.bombBlastDmg * mul * C.mul, last: k === C.count - 1};
+        blasts.push(bl);
+        effects.push({kind: 'fuse', age: 0, life: bl.t, from: {x: c.x, y: c.y}, to: {x: bl.x, y: bl.y}});   // 불씨가 날아가 터짐
       }
     }
     return hits;
@@ -546,6 +571,7 @@ const Talismans = (() => {
       while (m.tick >= 0.25) {
         m.tick -= 0.25;
         const dmg = m.dps * 0.25;
+        let cuts = 0;
         const bb = bboxOf(m.line || m.poly, 24);
         for (let i = 0; i < EN.n; i++) {
           const x = EN.x[i], y = EN.y[i];
@@ -555,8 +581,15 @@ const Talismans = (() => {
           if (EN.burnN[i] >= CFG.trail.maxStack) continue;
           const inside = m.line ? distToPolyline(x, y, m.line) < m.width + EN.r[i] : pointInPoly(x, y, m.poly);
           const col = m.kind === 'engrave' ? PAL.red3 : m.kind === 'fire' ? PAL.o : m.kind === 'blade' ? PAL.white : PAL.cream;
-          if (inside) { if (EN.burnN[i]++ === 0) EN.burnCd[i] = 0.24; hurtEnemy(i, dmg, col); if (m.kind === 'blade' && Math.random() < 0.5) FX.particle(x + rand(-5, 5), y - 4, rand(-60, 60), rand(-40, 10), 0.2, PAL.white); if (Math.random() < 0.3) FX.particle(x, y, rand(-10, 10), -30, 0.4, m.kind === 'linger' ? PAL.ink3 : col); }
+          if (inside) { if (EN.burnN[i]++ === 0) EN.burnCd[i] = 0.24; hurtEnemy(i, dmg, col);
+            if (m.kind === 'blade' && cuts < 6) {       // 칼날 금줄: 요괴를 가로지르는 칼날 선
+              cuts++;
+              const a = rand(0, Math.PI), L = 13 + EN.r[i];
+              cutFx({x: x - Math.cos(a) * L, y: y - 4 - Math.sin(a) * L}, {x: x + Math.cos(a) * L, y: y - 4 + Math.sin(a) * L}, 2, 0.22);
+              FX.burst(x, y - 4, 6, [PAL.white, PAL.J, PAL.Y], 80, 0.25);
+            } if (Math.random() < 0.3) FX.particle(x, y, rand(-10, 10), -30, 0.4, m.kind === 'linger' ? PAL.ink3 : col); }
         }
+        if (cuts) Sfx.hit();
         if (bossBurnCd <= 0) bossBurnN = 0;
         if (Boss.hittable() && bossBurnN < CFG.trail.maxStack) {
           const b = Boss.b;
@@ -679,6 +712,18 @@ const Talismans = (() => {
         g.drawImage(im.cv, im.x - cx, im.y - cy);
         continue;
       }
+      if (m.kind === 'blade') {                                        // 칼날 금줄: 빛나는 테두리 + 테두리를 도는 칼날 빛
+        g.globalAlpha = 0.45 + Math.sin(t * 10) * 0.25;
+        g.drawImage(m.glow.cv, m.glow.x - cx, m.glow.y - cy);
+        g.globalAlpha = 1;
+        g.drawImage(m.img.cv, m.img.x - cx, m.img.y - cy);
+        for (let q = 0; q < 4; q++) {
+          const p = pointAlong(m.ring, m.per, ((t * 0.8 + q / 4) % 1) * m.per);
+          g.fillStyle = PAL.white; g.fillRect(Math.round(p.x - cx) - 1, Math.round(p.y - cy) - 1, 3, 3);
+          g.fillStyle = PAL.J; g.fillRect(Math.round(p.x - cx) - 2, Math.round(p.y - cy), 5, 1);
+        }
+        continue;
+      }
       if (m.kind === 'engrave') {
         g.globalAlpha = 0.65 + Math.sin(t * 6) * 0.2;
         g.drawImage(m.img.cv, m.img.x - cx, m.img.y - cy);
@@ -688,6 +733,16 @@ const Talismans = (() => {
         g.drawImage(m.img.cv, m.img.x - cx, m.img.y - cy);
         g.globalAlpha = 1;
       }
+    }
+  }
+  // 채운 원 (dither: 1이면 체크무늬로 반만)
+  function disc(g, cx, cy, r, color, dither) {
+    r = Math.round(r); if (r < 1) return;
+    g.fillStyle = color;
+    for (let y = -r; y <= r; y++) {
+      const w = Math.floor(Math.sqrt(r * r - y * y));
+      if (!dither) { g.fillRect(cx - w, cy + y, w * 2 + 1, 1); continue; }
+      for (let x = -w; x <= w; x++) if (((x + y) & 1) === 0) g.fillRect(cx + x, cy + y, 1, 1);
     }
   }
   function drawEffects(g, cx, cy) {
@@ -714,6 +769,24 @@ const Talismans = (() => {
       } else if (e.kind === 'ring') {              // 번개 기둥이 떨어진 자리의 고리 (연쇄 폭부는 주황)
         if (e.age < 0) continue;
         pxCircle(g, Math.round(e.x - cx), Math.round(e.y - cy), Math.round(e.r * (0.5 + e.age / e.life * 0.6)), e.color || PAL.J);
+      } else if (e.kind === 'fuse') {              // 연쇄 폭부: 터질 자리로 날아가는 불씨
+        const f = Math.min(1, e.age / e.life), arc = Math.sin(f * Math.PI) * 14;
+        for (let q = 0; q < 4; q++) {
+          const ff = Math.max(0, f - q * 0.06), ar = Math.sin(ff * Math.PI) * 14;
+          const x = Math.round(e.from.x + (e.to.x - e.from.x) * ff - cx), y = Math.round(e.from.y + (e.to.y - e.from.y) * ff - ar - cy);
+          g.fillStyle = q ? (q < 2 ? PAL.o : PAL.e) : PAL.white; g.fillRect(x - (q ? 0 : 1), y - (q ? 0 : 1), q ? 1 : 3, q ? 1 : 3);
+        }
+        void arc;
+      } else if (e.kind === 'boom') {              // 연쇄 폭부: 하얀 섬광 → 주황 불덩이 → 두 겹 고리
+        const x = Math.round(e.x - cx), y = Math.round(e.y - cy), f = e.age / e.life;
+        if (e.age < 0.05) disc(g, x, y, e.r * 0.7, PAL.white, 0);
+        else if (e.age < 0.16) { disc(g, x, y, e.r * 0.85, PAL.o, 0); disc(g, x, y, e.r * 0.45, PAL.white, 1); }
+        else disc(g, x, y, e.r * (0.85 - f * 0.6), PAL.e, 1);
+        pxCircle(g, x, y, Math.round(e.r * (0.7 + f * 0.8)), PAL.o, 2);
+        if (f > 0.2) pxCircle(g, x, y, Math.round(e.r * (0.5 + f * 0.6)), PAL.t, 1);
+      } else if (e.kind === 'cut') {               // 칼날 금줄: 번쩍이는 칼날 선
+        g.drawImage(e.img.cv, e.img.x - cx, e.img.y - cy);
+        if (e.age < e.life * 0.5) g.drawImage(e.core.cv, e.core.x - cx, e.core.y - cy);
       } else if (e.kind === 'ring2') {
         if (e.age > 0.12) g.drawImage(e.img.cv, e.img.x - cx, e.img.y - cy);
       } else if (e.kind === 'wave') {
