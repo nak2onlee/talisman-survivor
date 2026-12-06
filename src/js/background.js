@@ -107,10 +107,14 @@ const Background = (() => {
     g.fillStyle = 'rgba(26,28,52,0.24)'; g.fillRect(0, 0, w, h);
 
     // 등불 (붉은 빛 번짐은 디더링 점으로)
+    // 아이템(약초·보물)과 헷갈리지 않게: 기둥에 매달린 키 큰 실루엣, 빨강 대신 바랜 한지색
     const lantern = (x, y) => {
       glow(g, rnd, dot, x, y, 26, 220, PAL.gold, PAL.c);
-      g.fillStyle = PAL.ink; g.fillRect(x - 3, y - 4, 7, 9); g.fillStyle = PAL.red; g.fillRect(x - 2, y - 3, 5, 7);
-      g.fillStyle = PAL.gold; g.fillRect(x - 1, y - 1, 3, 3);
+      g.fillStyle = PAL.ink; g.fillRect(x - 1, y + 4, 2, 16); g.fillRect(x - 4, y + 19, 8, 2);   // 나무 기둥과 받침
+      g.fillRect(x - 5, y - 7, 10, 2);                                                            // 지붕
+      g.fillRect(x - 4, y - 5, 8, 10);                                                            // 등 몸통 테두리
+      g.fillStyle = PAL.c; g.fillRect(x - 3, y - 4, 6, 8);                                        // 바랜 한지
+      g.fillStyle = PAL.y; g.fillRect(x - 3, y - 1, 6, 1); g.fillRect(x - 3, y + 2, 6, 1);        // 살
     };
     for (const [x, y] of [[880, 900], [1040, 900], [700, 640], [1250, 520], [960, 330], [400, 300], [1500, 820], [300, 900], [1650, 250]]) lantern(x, y);
     return world;
@@ -167,9 +171,9 @@ const Background = (() => {
     // 밤: 보랏빛 검정으로 짙게
     g.fillStyle = 'rgba(30,22,44,0.22)'; g.fillRect(0, 0, w, h);
     // 도깨비불 (푸른 빛) 몇 개
+    // 혼 구슬(푸른빛)과 헷갈리지 않게 보랏빛으로, 가운데 흰 점 없이 흐리게
     for (const [x, y] of [[420, 260], [1500, 300], [300, 820], [1600, 840], [960, 180], [960, 900]]) {
-      glow(g, rnd, dot, x, y, 18, 110, PAL.soul, PAL.soul3);
-      dot(x - 1, y - 1, PAL.white, 3);
+      glow(g, rnd, dot, x, y, 18, 110, PAL.U, PAL.q);
     }
     return world;
   }
@@ -278,10 +282,11 @@ const Background = (() => {
     };
     for (const [x, y] of [[520, 360], [1400, 360], [520, 800], [1400, 800], [960, 420], [300, 200], [1650, 900], [250, 900], [1700, 220]]) lantern(x, y);
     // 꺼진 촛대 자리의 붉은 부적 조각 (스승의 흔적)
+    // 아이템과 헷갈리지 않게: 바닥에 납작하게 눌어붙은 바랜 종이 (밝은 색·테두리 없이)
     for (const [x, y] of [[760, 300], [1180, 640], [640, 720], [1300, 420]]) {
-      g.fillStyle = PAL.ink; g.fillRect(x - 3, y - 5, 7, 11);
-      g.fillStyle = PAL.Y; g.fillRect(x - 2, y - 4, 5, 9);
-      g.fillStyle = PAL.red; g.fillRect(x - 1, y - 2, 3, 1); g.fillRect(x, y - 3, 1, 4);
+      g.fillStyle = PAL.paper4; g.fillRect(x - 5, y - 1, 10, 4); g.fillRect(x - 3, y - 2, 5, 1);
+      g.fillStyle = PAL.r; g.fillRect(x - 2, y, 4, 1); g.fillRect(x - 1, y + 1, 1, 1);
+      g.fillStyle = PAL.ink2; g.fillRect(x - 5, y + 3, 10, 1);
     }
     return world;
   }

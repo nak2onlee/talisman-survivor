@@ -7,6 +7,8 @@
 const ABILITIES = [
   {id: 'inkpot', name: '큰 먹통', icon: 'drop', needs: null,
     desc: lv => `먹물 최대량 +${ABIL.inkpot.max[lv] - ABIL.inkpot.max[lv - 1]}. 먹물 방울이 커진다`},
+  {id: 'inkflow', name: '먹 샘', icon: 'spring', needs: null,
+    desc: lv => `먹물이 다시 차는 속도 +${Math.round(ABIL.inkflow.regen[lv] * 100)}% (그리지 않을 때)`},
   {id: 'thick', name: '굵은 붓', icon: 'brush', needs: null,
     desc: () => '선의 공격 판정이 넓어지고 먹선이 굵어진다'},
   {id: 'linger', name: '잔먹', icon: 'wash', needs: null,
@@ -58,7 +60,7 @@ const EVOLUTIONS = [
   {id: 'great', name: '대봉인', icon: 'evoSeal', needs: ['sealup', 'engrave'],
     desc: () => '봉인진 안의 일반 요괴를 즉시 봉인한다 (보스는 큰 피해)'},
   {id: 'raijin', name: '뇌신 부적', icon: 'evoThunder', needs: ['chain', 'guard'],
-    desc: () => `주위를 도는 부적이 ${EVO.raijin.every}초마다 근처 요괴에게 번개 기둥을 떨어뜨린다`},
+    desc: () => `주위를 도는 부적 하나마다 ${EVO.raijin.every}초에 한 번 번개 기둥을 떨어뜨린다 (수호 부적 레벨 = 번개 수, 지금 ${Math.max(1, Game.abil.guard || 0)}줄기)`},
 ];
 const abilName = id => (ABILITIES.find(a => a.id === id) || {}).name || id;
 // 이 능력이 재료인 진화 (아직 안 얻은 것)
@@ -117,6 +119,7 @@ const Upgrades = {
 
 /* 능력 아이콘 (카드에 표시). ICON에 없는 것은 여기서 코드로 그림 */
 const ABIL_ICON_ROWS = {
+  spring: ['....K....', '...KTK...', '...KTK...', '..KTWTK..', '.KTWWWTK.', '.KTTWTTK.', '.KTTWTTK.', '..KTTTK..', '...KKK...'],
   drop: ['....K....', '...KIK...', '...KIK...', '..KIIIK..', '.KIWIIIK.', '.KIWIIIK.', '.KIIIIIK.', '..KIIIK..', '...KKK...'],
   brush: ['.......KK', '......KBK', '.....KBK.', '....KBK..', '...KBK...', '..KKK....', '.KIIK....', 'KIIK.....', 'KK.......'],
   wash: ['.........', '.........', '..D.D..D.', '.DDDDDDD.', 'DIIIIIIID', '.DDIIIDD.', '..D.DD.D.', '.........', '.........'],

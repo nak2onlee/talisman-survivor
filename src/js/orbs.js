@@ -110,7 +110,7 @@ const HealItems = (() => {
       g.drawImage(img, sx - (img.width >> 1), sy - img.height + 4);
     }
   }
-  return {drop, update, draw, clear() { list = []; }, get count() { return list.length; }};
+  return {drop, update, draw, clear() { list = []; }, get count() { return list.length; }, get list() { return list; }};
 })();
 
 /* =========================================================================

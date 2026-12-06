@@ -27,7 +27,14 @@ const Events = (() => {
       const gap = CFG.elite.gap[actIdx()];
       eliteNext = G.t + rand(gap[0], gap[1]);
     }
-    if (cur) { cur.t += dt; TYPES[cur.kind].update(cur, dt, G); return; }
+    if (cur) {
+      cur.t += dt; TYPES[cur.kind].update(cur, dt, G);
+      // 안전장치: 사건 요괴가 다른 이유로 사라져(묵귀가 빨아들임 등) 끝나지 않으면 시간이 지나 끝냄
+      if (cur && cur.t > (cur.kind === 'goblin' ? CFG.events.goblin.life + 1 : 40)) {
+        if (cur.kind === 'goblin') { cur.done = true; TYPES.goblin.update(cur, dt, G); } else abort();
+      }
+      return;
+    }
     const quiet = G.actCfg().bossAt - CFG.events.quietBeforeBoss;
     if (!G.bossSpawned && G.t >= next && G.t < quiet) start(G, pick(KINDS.filter(k => k !== last)));
   }
@@ -36,6 +43,13 @@ const Events = (() => {
     cur = {kind, t: 0, tag: ++seq};
     TYPES[kind].start(cur, G);
     Sfx.event();
+  }
+  // 보스가 나오면 진행 중인 사건은 조용히 끝냄 (사건 요괴는 사라짐). 무한 모드에서 사건 중에 보스가 나오는 경우
+  function abort() {
+    if (!cur) return;
+    const tag = cur.tag; cur = null;
+    for (let i = 0; i < EN.n; i++) if (!EN.dead[i] && EN.tag[i] === tag) EN.vanish(i);
+    next = Game.t + rand(CFG.events.gap[0], CFG.events.gap[1]);
   }
   function finish(ok, text, sub) {
     const G = Game;
@@ -198,6 +212,6 @@ const Events = (() => {
     if (h.goal) pxRect(g, x + Math.round(bw * h.goal), y - 2, 1, 7, PAL.white);   // 소탕 목표선
   }
 
-  return {reset, update, start: k => start(Game, k), spawnElite: () => spawnElite(Game), onGone, onCast, dropTreasure, draw, drawHud,
+  return {reset, update, abort, start: k => start(Game, k), spawnElite: () => spawnElite(Game), onGone, onCast, dropTreasure, draw, drawHud,
     get cur() { return cur; }, get treasures() { return treasures; }};
 })();

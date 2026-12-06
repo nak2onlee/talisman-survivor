@@ -92,6 +92,7 @@ const Talismans = (() => {
       if (EN.tag[i]) Events.onGone(EN.tag[i], i, true);
       if (Game.abil.splash && splashQ.length < 120) splashQ.push({x, y});
       Game.kills++; Game.score += giant ? 50 : 10 * xp;
+      Records.killEnemy(ETYPE_NAME[EN.type[i]]);   // 적 도감
       Sfx.kill();
       return true;
     }
@@ -571,22 +572,32 @@ const Talismans = (() => {
     if (Game.evo.raijin && (raijinT -= dt) <= 0) { raijinT = EVO.raijin.every; raijinStrike(t); }
   }
   // ---- 진화 "뇌신 부적": 도는 부적 하나가 번쩍이며 근처 요괴 위로 번개 기둥을 내리꽂음
+  // 뇌신 부적: 수호 부적 레벨만큼 번개 기둥. 줄기마다 다른 무리를 노림 (요괴가 적으면 같은 곳·보스에 겹쳐 떨어짐)
   function raijinStrike(t) {
-    const R = EVO.raijin, P = Game.player;
-    // 목표: 가까운 요괴 몇 중 주변에 요괴가 가장 많은 곳 (없으면 보스)
+    const R = EVO.raijin, P = Game.player, bolts = Math.max(1, Math.min(5, Game.abil.guard || 1));
     const near = [];
     for (let i = 0; i < EN.n; i++) { if (EN.dead[i]) continue; const d = Math.hypot(EN.x[i] - P.x, EN.y[i] - P.y); if (d < R.range) near.push([d, i]); }
-    let tx, ty;
-    if (near.length) {
-      near.sort((a, b) => a[0] - b[0]);
-      let best = near[0][1], bestN = -1;
-      for (const [, i] of near.slice(0, 10)) {
-        let n = 0; for (const [, j] of near) if (Math.hypot(EN.x[j] - EN.x[i], EN.y[j] - EN.y[i]) < R.radius) n++;
+    near.sort((a, b) => a[0] - b[0]);
+    const used = [];
+    const gp = guardPositions(t);
+    for (let k = 0; k < bolts; k++) {
+      let tx, ty, best = -1, bestN = -1;
+      for (const [, i] of near.slice(0, 16)) {
+        if (used.some(u => Math.hypot(EN.x[i] - u.x, EN.y[i] - u.y) < R.radius * 1.5)) continue;   // 이미 친 곳 근처는 피함
+        if (EN.dead[i]) continue;
+        let n = 0; for (const [, j] of near) if (!EN.dead[j] && Math.hypot(EN.x[j] - EN.x[i], EN.y[j] - EN.y[i]) < R.radius) n++;
         if (n > bestN) { bestN = n; best = i; }
       }
-      tx = EN.x[best]; ty = EN.y[best];
-    } else if (Boss.hittable() && Math.hypot(Boss.b.x - P.x, Boss.b.y - P.y) < R.range * 1.3) { const h = Boss.hitbox(); tx = h.cx; ty = h.cy; }
-    else return;
+      if (best >= 0) { tx = EN.x[best]; ty = EN.y[best]; }
+      else if (Boss.hittable() && Math.hypot(Boss.b.x - P.x, Boss.b.y - P.y) < R.range * 1.3) { const h = Boss.hitbox(); tx = h.cx + rand(-8, 8); ty = h.cy + rand(-8, 8); }
+      else if (used.length) { const u = used[k % used.length]; tx = u.x + rand(-10, 10); ty = u.y + rand(-10, 10); }   // 남은 줄기는 친 곳에 겹쳐
+      else return;
+      used.push({x: tx, y: ty});
+      raijinBolt(tx, ty, gp[k % Math.max(1, gp.length)], k);
+    }
+  }
+  function raijinBolt(tx, ty, src, k) {
+    const R = EVO.raijin;
     const hit = [];
     for (let i = 0; i < EN.n; i++) {
       if (EN.dead[i] || Math.hypot(EN.x[i] - tx, EN.y[i] - ty) > R.radius + EN.r[i]) continue;
@@ -596,25 +607,23 @@ const Talismans = (() => {
     if (Boss.hittable() && Boss.pointHit(tx, ty, R.radius)) Boss.hurt(R.dmg);
     // 곁가지 번개
     let from = {x: tx, y: ty};
-    for (let k = 0; k < R.chain; k++) {
+    for (let c = 0; c < R.chain; c++) {
       let bi = -1, bd = 60;
       for (let i = 0; i < EN.n; i++) { if (EN.dead[i] || hit.includes(i)) continue; const d = Math.hypot(EN.x[i] - from.x, EN.y[i] - from.y); if (d < bd) { bd = d; bi = i; } }
       if (bi < 0) break;
       hit.push(bi);
       const to = {x: EN.x[bi], y: EN.y[bi]};
-      effects.push({kind: 'bolt', age: 0, life: 0.3, imgs: boltImgs(jagged(from, to, 6, 4), 2)});
+      effects.push({kind: 'bolt', age: -k * 0.04, life: 0.3, imgs: boltImgs(jagged(from, to, 6, 4), 2)});
       if (!hurtEnemy(bi, R.chainDmg, PAL.J)) EN.shock[bi] = CFG.talisman.thunderShock;
       from = to;
     }
     // 기둥: 화면 위에서 땅까지 굵은 번개 + 땅에 퍼지는 불꽃 + 쏜 부적에서 튀는 불꽃
     const top = {x: tx + rand(-12, 12), y: ty - 200};
-    effects.push({kind: 'bolt', age: 0, life: 0.4, imgs: boltImgs(jagged(top, {x: tx, y: ty}, 10, 6), 4)});
-    effects.push({kind: 'ring', age: 0, life: 0.35, x: tx, y: ty, r: R.radius});
-    const gp = guardPositions(t); const src = gp[(Math.random() * gp.length) | 0];
+    effects.push({kind: 'bolt', age: -k * 0.04, life: 0.4, imgs: boltImgs(jagged(top, {x: tx, y: ty}, 10, 6), 4)});   // 줄기마다 살짝 늦게
+    effects.push({kind: 'ring', age: -k * 0.04, life: 0.35, x: tx, y: ty, r: R.radius});
     if (src) FX.burst(src.x, src.y, 8, [PAL.J, PAL.white], 50, 0.3);
     FX.burst(tx, ty, 16, [PAL.J, PAL.white, PAL.j], 90, 0.4);
-    FX.flash(0.08, PAL.J); FX.shake(2);
-    Sfx.thunder();
+    if (k === 0) { FX.flash(0.08, PAL.J); FX.shake(2); Sfx.thunder(); }
   }
   function drawGuard(g, cx, cy, t) {
     if (!Game.abil.guard) return;
@@ -672,6 +681,7 @@ const Talismans = (() => {
         const k = Math.min(2, (e.age / 0.12) | 0);
         if (((e.age * 24) | 0) % 2 === 0) for (let q = 0; q <= k; q++) g.drawImage(e.imgs[q].cv, e.imgs[q].x - cx, e.imgs[q].y - cy);
       } else if (e.kind === 'ring') {              // 번개 기둥이 떨어진 자리의 고리
+        if (e.age < 0) continue;
         pxCircle(g, Math.round(e.x - cx), Math.round(e.y - cy), Math.round(e.r * (0.5 + e.age / e.life * 0.6)), PAL.J);
       } else if (e.kind === 'ring2') {
         if (e.age > 0.12) g.drawImage(e.img.cv, e.img.x - cx, e.img.y - cy);

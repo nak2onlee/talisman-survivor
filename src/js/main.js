@@ -53,6 +53,10 @@
       }
     }
     try { Game.render(ctx); } catch (e) { if (errCount++ < 20) report('render', e); }
+    if (Input.touch && innerHeight > innerWidth) {          // 휴대폰을 세로로 들고 있으면: 가로로 돌려 달라고
+      ctx.fillStyle = 'rgba(11,10,16,0.85)'; ctx.fillRect(0, 0, W, H);
+      drawText(ctx, '화면을 가로로 돌려 주세요', W / 2, H / 2 - 10, 'big', PAL.cream, 'center');
+    }
     frames++; fpsT += dt;
     if (fpsT >= 1) { Game.fps = frames; frames = 0; fpsT = 0; }
   }

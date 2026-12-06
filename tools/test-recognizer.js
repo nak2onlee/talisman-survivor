@@ -39,7 +39,7 @@ function humanize(fn, tEnd, opts = {}) {
     pts.push({x: p.x + w + rr(-jit, jit), y: p.y + w * 0.7 + rr(-jit, jit)});
     // 다음 t: 화면에서 약 2~5px 진행하도록
     let dt = 0.002, q = fn(Math.min(tEnd, t + dt));
-    const step = rr(2, 5);
+    const step = opts.step ? rr(opts.step[0], opts.step[1]) : rr(2, 5);
     while (Math.hypot(q.x - p.x, q.y - p.y) < step && t + dt < tEnd) { dt *= 1.5; q = fn(Math.min(tEnd, t + dt)); }
     if (t >= tEnd) break;
     t = Math.min(tEnd, t + dt);
@@ -109,6 +109,42 @@ function zigzag() {
   }, 1);
 }
 
+// 사람이 대충 그린 다각형: 꼭짓점 vs (가운데 기준), 모서리 둥글기 cr(0~0.45, 변 길이 대비), 그리는 비율 end, 점 간격 step
+function roughPoly(vs, {cr = 0, end = 1, step = null, wob = 1.2} = {}) {
+  const x0 = cx(), y0 = cy(), rot = rr(-0.5, 0.5) + (rnd() < 0.5 ? 0 : Math.PI), c = Math.cos(rot), sn = Math.sin(rot);
+  const n = vs.length, start = rnd() * n | 0, dir = rnd() < 0.5 ? 1 : -1, pts = [];
+  // 둥근 모서리: 꼭짓점마다 앞뒤 변의 cr 지점을 이차 곡선으로 이음
+  for (let k = 0; k < n; k++) {
+    const i = ((start + dir * k) % n + n) % n, a = vs[((i - dir) % n + n) % n], b = vs[i], d = vs[((i + dir) % n + n) % n];
+    const p0 = {x: b.x + (a.x - b.x) * cr, y: b.y + (a.y - b.y) * cr}, p2 = {x: b.x + (d.x - b.x) * cr, y: b.y + (d.y - b.y) * cr};
+    for (let q = 0; q <= 4; q++) { const t = q / 4; pts.push({x: (1 - t) * (1 - t) * p0.x + 2 * (1 - t) * t * b.x + t * t * p2.x, y: (1 - t) * (1 - t) * p0.y + 2 * (1 - t) * t * b.y + t * t * p2.y}); }
+  }
+  pts.push(pts[0]);
+  const segs = []; let L = 0; for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); segs.push(l); L += l; }
+  return humanize(t => {
+    let d = t * end * L, i = 0;
+    while (i < segs.length - 1 && d > segs[i]) { d -= segs[i]; i++; }
+    const a = pts[i], b = pts[(i + 1) % pts.length], f = Math.min(1, d / (segs[i] || 1));
+    const x = a.x + (b.x - a.x) * f, y = a.y + (b.y - a.y) * f;
+    return {x: x0 + x * c - y * sn, y: y0 + x * sn + y * c};
+  }, 1, {step, wobble: wob});
+}
+const tri = (w, h) => [{x: 0, y: -h * 0.6}, {x: w / 2, y: h * 0.4}, {x: -w / 2, y: h * 0.4}];
+const rect = (w, h) => [{x: -w / 2, y: -h / 2}, {x: w / 2, y: -h / 2}, {x: w / 2, y: h / 2}, {x: -w / 2, y: h / 2}];
+const HARD = [
+  ['삼각형: 둥근 모서리', 'triangle', () => { const w = rr(80, 170); return roughPoly(tri(w, w * rr(0.8, 1)), {cr: rr(0.12, 0.25)}); }],
+  ['삼각형: 납작 (밑변이 김)', 'triangle', () => { const w = rr(110, 200); return roughPoly(tri(w, w * rr(0.4, 0.6))); }],
+  ['삼각형: 덜 닫힘 (88~95%)', 'triangle', () => { const w = rr(80, 170); return roughPoly(tri(w, w * 0.9), {end: rr(0.88, 0.95)}); }],
+  ['삼각형: 넘겨 그림 (110~125%)', 'triangle', () => { const w = rr(80, 170); return roughPoly(tri(w, w * 0.9), {end: rr(1.1, 1.25)}); }],
+  ['삼각형: 빠르게 (점 듬성)', 'triangle', () => { const w = rr(80, 170); return roughPoly(tri(w, w * 0.9), {step: [8, 14]}); }],
+  ['사각형: 길쭉 (2.5~3.5배)', 'square', () => { const w = rr(140, 240); return roughPoly(rect(w, w / rr(2.5, 3.5))); }],
+  ['사각형: 덜 닫힘 (88~95%)', 'square', () => { const w = rr(70, 160); return roughPoly(rect(w, w * rr(0.7, 1)), {end: rr(0.88, 0.95)}); }],
+  ['사각형: 넘겨 그림 (110~125%)', 'square', () => { const w = rr(70, 160); return roughPoly(rect(w, w * rr(0.7, 1)), {end: rr(1.1, 1.25)}); }],
+  ['사각형: 빠르게 (점 듬성)', 'square', () => { const w = rr(70, 160); return roughPoly(rect(w, w * rr(0.7, 1)), {step: [8, 14]}); }],
+  ['사각형: 흔들림 큼', 'square', () => { const w = rr(80, 160); return roughPoly(rect(w, w * rr(0.7, 1)), {wob: 3}); }],
+  ['원: 빠르게 (점 듬성)', 'circle', () => { const pts = circleLike({r: rr(40, 90), turns: rr(1.0, 1.08)}); return pts.filter((_, i) => i % 3 === 0); }],
+  ['원: 1.3~1.6바퀴', 'circle', () => circleLike({r: rr(40, 90), turns: rr(1.3, 1.6)})],
+];
 const CASES = [
   ['직선', 'slash', line],
   ['곡선', 'slash', curve],
@@ -124,7 +160,7 @@ const CASES = [
   ['원: 작음 (반지름 20~30)', 'circle', () => circleLike({r: rr(20, 30), turns: rr(0.97, 1.08)})],
   ['원: 길쭉한 타원 (1.5~2배)', 'circle', () => { const r = rr(30, 60); return circleLike({rx: r * rr(1.5, 2), ry: r, turns: rr(0.98, 1.08)}); }],
   ['원: 양옆이 납작', 'circle', () => circleLike({r: rr(35, 80), turns: rr(0.98, 1.08), flat: rr(0.3, 0.5)})],
-];
+].concat(process.argv.includes('--easy') ? [] : HARD);
 
 const isCircle = n => n === 'circle';
 function run(analyze, scale) {

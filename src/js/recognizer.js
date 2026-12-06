@@ -19,7 +19,7 @@ const Recognizer = (() => {
   const DEFAULTS = {
     minLen: 20, loopMinLen: 75, loopMinArea: 625,
     closeGap: 22, closeGapRatio: 0.12, closeTurnDeg: 270, headRatio: 0.35,
-    cornerDeg: 60, straight: 0.85, zigzagTurns: 3, zigzagDeg: 80,
+    cornerDeg: 60, straight: 0.85, zigzagTurns: 3, zigzagDeg: 80, nearCloseRatio: 0.22, nearCloseTurnDeg: 215, triFill: 0.66,
     squareFill: 0.88, squareFillCorners: 0.84,
   };
   const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
@@ -167,6 +167,8 @@ const Recognizer = (() => {
     else if (corners === 4 && round < 0.9) name = 'square';
     // 꼭짓점이 뭉개져도 상자를 꽉 채우면 사각형 (모서리가 둥글거나 변이 볼록한 손그림)
     else if (fill >= o.squareFill || (fill >= o.squareFillCorners && corners >= 3 && corners <= 5)) name = 'square';
+    // 모서리가 둥글어 꼭짓점이 잘 안 잡힌 삼각형: 상자를 절반쯤만 채움 (삼각형 ≈ 0.5, 원 ≈ 0.79)
+    else if (fill <= o.triFill && corners <= 3) name = 'triangle';
     return {name, round, corners, fill, ring, cornerPts: c.idx.map(i => ring[i])};
   }
 
@@ -179,11 +181,15 @@ const Recognizer = (() => {
       const a = p[i - k], b = p[i], c = p[i + 1], d = p[i + 1 + k];
       ang[i] = Math.abs(wrap(Math.atan2(d.y - c.y, d.x - c.x) - Math.atan2(b.y - a.y, b.x - a.x))) * 180 / Math.PI;
     }
-    let count = 0, lastI = -99;
+    // 지그재그는 꺾이는 방향이 번갈아 바뀜 (덜 닫힌 사각형처럼 한쪽으로만 꺾이면 세지 않음)
+    const sideOf = i => { const a = p[i - k], b = p[i], c = p[i + 1], d = p[i + 1 + k]; return Math.sign(wrap(Math.atan2(d.y - c.y, d.x - c.x) - Math.atan2(b.y - a.y, b.x - a.x))); };
+    let count = 0, lastI = -99, lastSide = 0;
     const peaks = [];
     for (let i = k; i < n - k - 1; i++) {
       if (ang[i] >= o.zigzagDeg && ang[i] >= ang[i - 1] && ang[i] >= ang[i + 1] && i - lastI >= 3) {
-        count++; lastI = i; peaks.push(p[i]);
+        const side = sideOf(i);
+        if (side === lastSide) continue;
+        count++; lastI = i; lastSide = side; peaks.push(p[i]);
       }
     }
     return {count, peaks};
@@ -205,6 +211,8 @@ const Recognizer = (() => {
         const gap = dist(pts[0], pts[pts.length - 1]);
         if (gap < Math.max(o.closeGap, len * o.closeGapRatio)) { loop = trimClose(pts, len, o); closedBy = 'gap'; }
         else if (turnDeg >= o.closeTurnDeg) { loop = trimClose(pts, len, o); closedBy = 'turn'; }
+        // 거의 다 그리고 조금 덜 닫은 도형 (삼각형의 마지막 변을 덜 그음 등): 많이 돌았고 끝이 꽤 가까움
+        else if (turnDeg >= o.nearCloseTurnDeg && gap < len * o.nearCloseRatio) { loop = pts.slice(); closedBy = 'near'; }
         if (loop && (loop.length < 3 || polyArea(loop) <= o.loopMinArea || pathLen(loop) <= o.loopMinLen)) { loop = null; closedBy = null; }
       }
     }

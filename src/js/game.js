@@ -285,6 +285,7 @@ const Game = {
         const kind = pick(pool.length ? pool : A.endlessBosses), mul = 1 + A.endlessBossHpUp * this.bossCycle;
         this.lastEndlessBoss = kind;
         this.bossSpawned = true; this.bossCycle++;
+        Events.abort();                              // 진행 중인 돌발 사건은 끝냄
         Boss.spawn(kind, this.player.x, this.player.y, mul);
         Music.request(this.musicKey(true), true, 0.5);   // 보스 음악: 지금 음악을 0.5초 줄이고 처음부터
         this.banner = {text: `${Boss.name} 귀환`, sub: `체력 ×${mul.toFixed(1)} · ${this.bossCycle}번째 보스`, t: 0, life: 3, color: PAL.P};
@@ -293,12 +294,14 @@ const Game = {
     }
     if (!this.bossSpawned && t >= A.bossAt) {
       this.bossSpawned = true;
+      Events.abort();
       Boss.spawn(this.act, this.player.x, this.player.y);
       Music.request(this.musicKey(true), true, 0.5);   // 보스 음악: 막 음악을 0.5초 줄이고 처음부터
       this.banner = {text: act.boss[0], sub: act.boss[1], t: 0, life: 3.2, color: this.act >= 2 ? PAL.P : PAL.red3};
     }
   },
   onBossDefeated(bx, by) {
+    if (BOSS_CODEX_ID[Boss.name]) Records.killEnemy(BOSS_CODEX_ID[Boss.name]);   // 적 도감
     if (this.act === ENDLESS) {                      // 무한 모드: 끝나지 않고 다음 보스를 기다림
       Music.request(this.musicKey(), true, 1.0, 1.0, 1.0);   // 보스 음악 1초 페이드아웃 → 무한 모드 곡(3막 곡) 처음부터 1초 페이드인
       if (bx != null) SoulBell.drop(bx, by + 10, true);   // 보스를 쓰러뜨리면 혼부름 방울 하나
@@ -608,7 +611,7 @@ const Game = {
     if (P.inv > 0) P.inv -= wdt;
 
     // 먹물: 그리지 않을 때만 회복
-    if (!drawing) this.ink = Math.min(this.inkMax(), this.ink + CFG.ink.regen * (1 + 0.1 * this.util.regen) * dt);
+    if (!drawing) this.ink = Math.min(this.inkMax(), this.ink + CFG.ink.regen * (1 + 0.1 * this.util.regen + ABIL.inkflow.regen[this.abil.inkflow || 0]) * dt);
 
     this.updateSpawns(wdt);
     Events.update(wdt, this);
@@ -657,6 +660,7 @@ const Game = {
     if (st === 'story' || (st === 'pause' && this.menu.from === 'story')) {   // 스토리 장면 (메뉴는 그 위에)
       Story.draw(g);
       if (st === 'pause') UI.drawOverlay(g);
+      else Input.drawTouch(g);
       return;
     }
     if (st === 'pause' && this.menu.from === 'title') { UI.drawOverlay(g); return; }   // 타이틀에서 연 설정
@@ -683,12 +687,14 @@ const Game = {
     Boss.drawOver(g, cx, cy, this.realTime);
     if (this.stroke) this.drawStroke(g, ox, oy);
     Background.drawVignette(g);
+    if (st === 'play' || st === 'levelup' || st === 'pause') UI.drawPointers(g, cx, cy, this.realTime);   // 약초·보물 화살표
     FX.drawTexts(g, cx, cy);
     if (this.debug) UI.drawDebug(g, cx, cy);
     if (this.dev && this.lastError) drawText(g, `오류: ${this.lastError.msg} (${this.lastError.where})`.slice(0, 90), 4, H - 12, 'small', PAL.red3, 'left', PAL.ink);
     if (FX.S.flash > 0) { g.globalAlpha = Math.min(0.35, FX.S.flash); g.fillStyle = FX.S.flashColor; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
     if (st !== 'intro') UI.drawHud(g);
     UI.drawOverlay(g);
+    Input.drawTouch(g);
     UI.drawCursor(g);
   },
   drawPlayer(g, cx, cy) {

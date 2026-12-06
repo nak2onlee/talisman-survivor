@@ -198,7 +198,7 @@ const UI = (() => {
     const R = Records.data;
     if (R.runs) drawText(g, `최고 점수 ${R.bestScore} · 최다 처치 ${R.mostKills} · 최고 도달 ${Records.reachText()}` + (open ? ` · 무한 ${fmtTime(R.endlessBest)}` : ''),
       W / 2, 272, 'small', PAL.gold, 'center', PAL.ink);
-    drawText(g, 'WASD 이동 · 마우스 왼쪽 버튼을 누른 채 그려서 부적 발동', W / 2, 290, 'small', PAL.paperHi, 'center', PAL.ink);
+    drawText(g, Input.touch ? '화면 왼쪽을 눌러 이동 · 오른쪽에 손가락으로 그려서 부적 발동' : 'WASD 이동 · 마우스 왼쪽 버튼을 누른 채 그려서 부적 발동', W / 2, 290, 'small', PAL.paperHi, 'center', PAL.ink);
     drawText(g, 'Galmuri by quiple, SIL Open Font License 1.1', W / 2, H - 14, 'small', PAL.paper2, 'center');
     if (Game.dev) drawText(g, '개발자 모드', W - 6, H - 14, 'small', PAL.red3, 'right');
   }
@@ -355,9 +355,17 @@ const UI = (() => {
     drawText(g, parts.length ? parts.join(' · ') : '유틸리티 없음', x + w / 2, y + h - 16, 'small', parts.length ? PAL.ink2 : PAL.ink3, 'center');
   }
   // 도감 위쪽 탭: 능력 / 진화
+  // 도감 칸 안에 요괴 그림 (첫 프레임, box 안에 맞춤). 못 찾은 요괴는 검은 그림자
+  const silCache = {};
+  function codexSprite(g, name, cx, cy, box, dark) {
+    const S = SPR[name]; if (!S) return;
+    const {w, h} = S.spec, k = Math.min(2, box / Math.max(w, h));
+    const img = dark ? (silCache[name] || (silCache[name] = tinted(S.sheet, PAL.ink2))) : S.sheet;
+    g.drawImage(img, 0, 0, w, h, Math.round(cx - w * k / 2), Math.round(cy - h * k / 2), Math.round(w * k), Math.round(h * k));
+  }
   function codexTabs(g, cur) {
-    [['abil', '능력 도감'], ['evo', '진화 도감']].forEach(([id, label], k) => {
-      const x = W / 2 - 124 + k * 128, y = 22, w = 120, h = 20, on = id === cur;
+    [['abil', '능력 도감'], ['evo', '진화 도감'], ['enemy', '적 도감']].forEach(([id, label], k) => {
+      const x = W / 2 - 186 + k * 126, y = 22, w = 118, h = 20, on = id === cur;
       const i = addButton({x, y, w, h, label, action: () => { if (!on) { Game.menu.tab = id; resetSel(); } }});
       pxRect(g, x, y, w, h, on ? PAL.red : i === sel ? PAL.paperHi : PAL.cream); pxFrame(g, x, y, w, h, on ? PAL.red2 : i === sel ? PAL.red : PAL.ink);
       drawText(g, label, x + w / 2, y + 4, 'body', on ? PAL.white : PAL.ink, 'center');
@@ -422,6 +430,31 @@ const UI = (() => {
       }
       drawText(g, '기록은 이 브라우저에 저장됩니다', W / 2, 232, 'small', PAL.ink3, 'center');
       buttonList(g, [{label: '뒤로', action: back}], W / 2, 266, 120);
+    } else if (page === 'codex' && G.menu.tab === 'enemy') {       // 도감: 적 탭
+      panel(g, W / 2 - 250, 14, 500, 332);
+      codexTabs(g, 'enemy');
+      const C = Records.enemyCodex, found = ENEMY_CODEX.filter(e => C[e.id]).length;
+      drawText(g, `발견 ${found} / ${ENEMY_CODEX.length} · 한 번이라도 쓰러뜨린 요괴가 기록된다`, W / 2, 52, 'small', PAL.ink2, 'center');
+      const colW = 236, rowH = 36, perCol = Math.ceil(ENEMY_CODEX.length / 2);
+      let selE = null;
+      ENEMY_CODEX.forEach((e, k) => {
+        const x = W / 2 - 240 + Math.floor(k / perCol) * (colW + 8), y = 64 + (k % perCol) * rowH;
+        const n = C[e.id] || 0, got = n > 0;
+        const i = addButton({x, y, w: colW, h: rowH - 3, label: e.name, action: () => {}});
+        if (i === sel) { selE = e; pxRect(g, x, y, colW, rowH - 3, PAL.paperHi); pxFrame(g, x, y, colW, rowH - 3, PAL.red); }
+        pxRect(g, x + 2, y + 1, 31, 31, got ? PAL.paper2 : PAL.paper3); pxFrame(g, x + 2, y + 1, 31, 31, got ? (e.id.startsWith('boss') ? PAL.red : PAL.ink) : PAL.ink3);
+        codexSprite(g, e.sprite, x + 17, y + 16, 29, !got);
+        drawText(g, got ? e.name : '???', x + 39, y + 4, 'body', got ? PAL.ink : PAL.ink3);
+        drawText(g, e.from, x + 39, y + 19, 'small', PAL.ink3);
+        if (got) drawText(g, `${n >= 10000 ? Math.floor(n / 1000) + '천' : n}마리`, x + colW - 6, y + 12, 'small', PAL.ink2, 'right');
+      });
+      const by = 64 + perCol * rowH + 2;
+      pxRect(g, W / 2 - 240, by, 480, 1, PAL.paper3);
+      if (selE && C[selE.id]) {
+        drawText(g, `잘 통하는 부적: ${selE.weak}`, W / 2 - 236, by + 4, 'small', PAL.red2);
+        paragraph(g, selE.desc, W / 2 - 236, by + 16, 472, 'small', PAL.ink2, 11);
+      } else drawText(g, selE ? '아직 쓰러뜨리지 못한 요괴' : '칸을 고르면 설명이 나온다', W / 2, by + 8, 'small', PAL.ink3, 'center');
+      buttonList(g, [{label: '뒤로', action: back}], W / 2, 318, 120);
     } else if (page === 'codex' && G.menu.tab !== 'evo') {         // 도감: 능력 탭
       panel(g, W / 2 - 250, 14, 500, 332);
       codexTabs(g, 'abil');
@@ -730,6 +763,30 @@ const UI = (() => {
     lines.forEach((l, i) => drawText(g, l, 7, 30 + i * 11, 'small', PAL.soul));
   }
 
-  return {update, cursorMsg, click, activate, navKey, resetSel, drawHud, drawCursor, drawTitle, drawOverlay, drawDebug, drawPractice,
+  // 주인공 둘레의 화살표: 가장 가까운 약초(체력이 닳았을 때만)와 보물 상자(줍으면 바로 레벨업)를 가리킴
+  function drawPointers(g, cx, cy, t) {
+    const G = Game, P = G.player, px = P.x, py = P.y - heroMid();
+    const nearest = list => { let best = null, bd = 1e9; for (const it of list) { if (it.gone) continue; const d = Math.hypot(it.x - px, it.y - py); if (d < bd) { bd = d; best = it; } } return best && {it: best, d: bd}; };
+    const targets = [];
+    if (P.hp < P.maxHp) { const h = nearest(HealItems.list); if (h) targets.push({...h, color: PAL.red3, edge: PAL.red2}); }
+    const tr = nearest(Events.treasures); if (tr) targets.push({...tr, color: PAL.gold, edge: PAL.B});
+    for (const {it, d, color, edge} of targets) {
+      if (d < 44) continue;                                          // 바로 옆이면 안 그림
+      const a = Math.atan2(it.y - py, it.x - px), R = 34 + Math.sin(t * 6) * 2;
+      const ax = Math.round(px - cx + Math.cos(a) * R), ay = Math.round(py - cy + Math.sin(a) * R * 0.8);
+      // 작은 삼각형 화살표 (테두리 + 속)
+      const tri = (s, col) => {                                     // 픽셀 단위로 찍음 (흐릿한 테두리 없이)
+        const v = [[Math.cos(a) * s, Math.sin(a) * s], [Math.cos(a + 2.4) * s * 0.8, Math.sin(a + 2.4) * s * 0.8], [Math.cos(a - 2.4) * s * 0.8, Math.sin(a - 2.4) * s * 0.8]];
+        const side = (p, q, x, y) => (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]);
+        g.fillStyle = col;
+        for (let y = -s; y <= s; y++) for (let x = -s; x <= s; x++) {
+          const d1 = side(v[0], v[1], x, y), d2 = side(v[1], v[2], x, y), d3 = side(v[2], v[0], x, y);
+          if ((d1 >= 0 && d2 >= 0 && d3 >= 0) || (d1 <= 0 && d2 <= 0 && d3 <= 0)) g.fillRect(ax + x, ay + y, 1, 1);
+        }
+      };
+      tri(8, edge); tri(6, color);
+    }
+  }
+  return {drawPointers, update, cursorMsg, click, activate, navKey, resetSel, drawHud, drawCursor, drawTitle, drawOverlay, drawDebug, drawPractice,
     get buttons() { return buttons; }};
 })();

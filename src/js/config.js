@@ -279,6 +279,7 @@ const ABIL = {
   thick:   {brush: [2, 3, 3, 4, 4, 5], width: [0, 3, 5, 7, 9, 12]},        // 붓 굵기, 판정 폭 +
   linger:  {dur: [0, 1.5, 2, 2.5, 3, 3.5], dps: [0, 3, 4, 5, 6, 8]},
   focus:   {slow: [0.3, 0.25, 0.21, 0.17, 0.14, 0.11], dark: [0.16, 0.22, 0.27, 0.32, 0.37, 0.42]},
+  inkflow: {regen: [0, 0.2, 0.4, 0.6, 0.85, 1.1]},                         // 먹 샘: 먹물 자동 회복 속도 +
   magnet:  {range: [0, 16, 32, 48, 66, 86]},                               // 기본 범위에 더함
   sharp:   {mul: [1, 1.3, 1.6, 1.9, 2.2, 2.6], wave: [0, 8, 10, 12, 14, 16], waveDmg: [0, 2, 3, 4, 5, 6]},
   sealup:  {mul: [1, 1.25, 1.5, 1.75, 2, 2.4], scale: [1, 1.08, 1.14, 1.2, 1.26, 1.32]},
@@ -299,7 +300,7 @@ const EVO_RULE = {mainLv: 5, partnerLv: 1};
 const EVO = {
   fire:   {dur: 5, dps: 14, extraWidth: 5},            // 화염 먹: 일필·뇌부 선이 불길로 남음 (잔먹 대신)
   great:  {bossMul: 1.6},                              // 대봉인: 안의 일반 요괴 즉시 봉인, 보스는 피해 배율만
-  raijin: {every: 1.0, dmg: 16, radius: 26, range: 170, chain: 2, chainDmg: 8},   // 뇌신 부적: 하늘에서 번개 기둥
+  raijin: {every: 1.0, dmg: 9, radius: 26, range: 170, chain: 2, chainDmg: 5},    // 뇌신 부적: 수호 부적 레벨만큼 번개 기둥 (한 줄기 피해는 낮게, 다 맞으면 예전보다 셈)
 };
 
 /* 스프라이트 규격 — sprites 폴더에 PNG를 넣으면 이 규격대로 잘라 쓴다.
