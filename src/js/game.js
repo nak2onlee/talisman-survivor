@@ -139,7 +139,7 @@ const Game = {
     this.spawnAcc = 0; this.nextGiant = A.giantFirst; this.ringsDone = 0;
     this.nextSwarm = A.swarmFirst ?? Infinity; this.nextCharger = A.chargerFirst ?? Infinity; this.nextSpitter = A.spitterFirst ?? Infinity;
     this.nextShell = A.shellFirst ?? Infinity;
-    this.nextBoss = A.endlessBossFirst ?? Infinity; this.bossCycle = 0;
+    this.nextBoss = A.endlessBossFirst ?? Infinity; this.bossCycle = 0; this.lastEndlessBoss = 0;
     this.stats = {casts: {}, startKills: this.kills};
     this.banner = null; this.lastRec = null;
   },
@@ -281,7 +281,9 @@ const Game = {
     }
     if (this.act === ENDLESS) {                      // 무한 모드: 보스가 번갈아 더 강해져서 돌아옴
       if (!this.bossSpawned && t >= this.nextBoss) {
-        const kind = A.endlessBosses[this.bossCycle % A.endlessBosses.length], mul = 1 + A.endlessBossHpUp * this.bossCycle;
+        const pool = A.endlessBosses.filter(k => k !== this.lastEndlessBoss);   // 무작위, 같은 보스가 연달아 나오지 않게
+        const kind = pick(pool.length ? pool : A.endlessBosses), mul = 1 + A.endlessBossHpUp * this.bossCycle;
+        this.lastEndlessBoss = kind;
         this.bossSpawned = true; this.bossCycle++;
         Boss.spawn(kind, this.player.x, this.player.y, mul);
         Music.request(this.musicKey(true), true, 0.5);   // 보스 음악: 지금 음악을 0.5초 줄이고 처음부터

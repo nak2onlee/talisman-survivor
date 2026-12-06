@@ -11,11 +11,11 @@ const BossMukgwi = (() => {
   let b = null, arena = null;
   const C = () => CFG.mukgwi;
 
-  function spawn(px, py) {
+  function spawn(px, py, hpMul = 1) {          // hpMul: 무한 모드에서 돌아올 때마다 커짐
     const S = C(), {w, h} = CFG.world;
     const ax = clamp(px, 340, w - 340), ay = clamp(py - 20, 220, h - 200);
     arena = {x: ax, y: ay, R: S.arena.start, hurtT: S.arena.hurtEvery, msgT: 0, dying: false};
-    b = {x: ax, y: ay - 80 < 60 ? ay + 80 : ay - 80, r: S.r, hp: S.hp, maxHp: S.hp, phase: 1, state: 'enter', t: 2.2, t0: 2.2, alpha: 0,
+    b = {x: ax, y: ay - 80 < 60 ? ay + 80 : ay - 80, r: S.r, hp: S.hp * hpMul, maxHp: S.hp * hpMul, hpMul, phase: 1, state: 'enter', t: 2.2, t0: 2.2, alpha: 0,
       volleyT: 3, summonT: 6, flash: 0, freeze: 0, hurtSfx: 0, anim: 0, sealed: 0, msgT: 0, wx: ax, wy: ay, phaseT: 0};
     Sfx.roar(); FX.shake(6);
     // 묵귀가 나타나며 주변 요괴를 먹으로 빨아들임 → 깨끗한 무대에서 결전 시작
