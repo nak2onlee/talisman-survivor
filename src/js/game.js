@@ -181,7 +181,7 @@ const Game = {
   skipTo(n) {
     for (let a = 1; a < n; a++) {
       this.act = a; this.unlocked = ACTS[a].unlocked.slice();
-      const lv = a === 1 ? 12 : a === 2 ? 20 : 26;
+      const lv = a === 1 ? 8 : a === 2 ? 15 : 22;   // 자동 플레이로 잰 막 끝 레벨 (design.md 부록)
       while (this.level < lv) { this.level++; Upgrades.apply(this, pick(Upgrades.roll(this, this.unlocked))); }
       this.kills += a * 400;
     }
@@ -287,8 +287,10 @@ const Game = {
     }
     Music.stop(1.0);                                 // 보스 음악 1초 페이드아웃 → 스토리 장면·다음 막 음악으로
     this.bossDefeated = true; this.restT = this.actCfg().restAfterBoss;
-    // 남은 요괴는 먹으로 흩어짐
+    // 남은 요괴는 먹으로 흩어짐. 혼은 남기지 않음 (한꺼번에 쏟아져 레벨업이 몰리지 않게)
+    Orbs.muted = true;
     for (let i = 0; i < EN.n; i++) if (!EN.dead[i]) Talismans.hurtEnemy(i, 9999, PAL.cream);
+    Orbs.muted = false;
     Hazards.clear();
     const d = ACTS[this.act].defeat;
     this.banner = {text: d[0], sub: d[1], t: 0, life: 3.5, color: PAL.cream};

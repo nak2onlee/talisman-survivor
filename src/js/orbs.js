@@ -7,7 +7,11 @@ const Orbs = (() => {
   let list = [];
   let combo = 0, comboT = 0;
 
+  // 막마다 혼의 양 배율 (CFG.acts[막].xpMul). muted: 보스 처치로 흩어지는 요괴는 혼을 남기지 않음
   function drop(x, y, value) {
+    if (api.muted) return;
+    const mul = (CFG.acts[Game.act] && CFG.acts[Game.act].xpMul) || 1;
+    if (mul !== 1) value = Math.max(1, Math.round(value * mul));
     list.push({x: x + rand(-3, 3), y: y + rand(-3, 3), v: value, vx: rand(-20, 20), vy: rand(-30, -10), pull: false, t: 0});
   }
   // 구슬이 너무 많으면 화면 밖 구슬들을 하나로 합침 (성능 유지)
@@ -56,7 +60,8 @@ const Orbs = (() => {
       g.drawImage(img, sx - (img.width >> 1), sy - (img.height >> 1));
     }
   }
-  return {drop, merge, update, draw, clear() { list = []; combo = 0; }, get count() { return list.length; }, get list() { return list; }};
+  const api = {muted: false, drop, merge, update, draw, clear() { list = []; combo = 0; }, get count() { return list.length; }, get list() { return list; }};
+  return api;
 })();
 
 /* =========================================================================

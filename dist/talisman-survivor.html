@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <!--
-그리기 서바이버 — 빌드 2026-12-06T08:06:08.163Z
+그리기 서바이버 — 빌드 2026-12-06T08:14:25.430Z
 
 이 파일에 들어 있는 갈무리(Galmuri) 폰트의 라이선스:
 Galmuri by quiple (Lee Minseo), SIL Open Font License 1.1
@@ -249,6 +249,7 @@ const CFG = {
     },
     2: {
       start: 180,
+      xpMul: 1.4,                    // 혼의 양 배율 (레벨업이 막마다 고르게 나오도록)
       bossAt: 200,                   // 막 시작 3:20 후 (전체 6:20) 스승의 그림자
       jabgwiRate: t => 0.6 + t * 0.006,         // 새 요괴가 섞이므로 잡귀는 1막 끝보다 적게
       giantFirst: 25,
@@ -263,6 +264,7 @@ const CFG = {
     },
     3: {
       start: 420,
+      xpMul: 2.3,                    // 혼의 양 배율: 3막은 요괴가 단단하고 드물어 혼이 적으므로 더 진하게
       bossAt: 120,                   // 막 시작 2:00 후 (전체 9:00) 묵귀 — 3단계라 오래 걸림
       jabgwiRate: t => 0.7 + t * 0.007,
       giantFirst: 30,
@@ -397,7 +399,7 @@ const CFG = {
   },
   // 경험치 곡선: 다음 레벨까지 필요한 혼
   // 처음엔 10~20초마다, 1막 끝(혼 400~500개)에 Lv 11~13, 2막 끝에 Lv 20 안팎이 되도록 맞춤
-  xpNeed: lv => [5, 8, 12, 16, 21, 27, 34, 42, 50][lv - 1] || 50 + (lv - 9) * 9,
+  xpNeed: lv => [5, 9, 14, 22, 40, 64][lv - 1] || 90 + (lv - 7) * 5,
 };
 
 /* 능력 레벨별 수치 (0 = 능력 없음, 1~5 = 레벨) */
@@ -3355,7 +3357,11 @@ const Orbs = (() => {
   let list = [];
   let combo = 0, comboT = 0;
 
+  // 막마다 혼의 양 배율 (CFG.acts[막].xpMul). muted: 보스 처치로 흩어지는 요괴는 혼을 남기지 않음
   function drop(x, y, value) {
+    if (api.muted) return;
+    const mul = (CFG.acts[Game.act] && CFG.acts[Game.act].xpMul) || 1;
+    if (mul !== 1) value = Math.max(1, Math.round(value * mul));
     list.push({x: x + rand(-3, 3), y: y + rand(-3, 3), v: value, vx: rand(-20, 20), vy: rand(-30, -10), pull: false, t: 0});
   }
   // 구슬이 너무 많으면 화면 밖 구슬들을 하나로 합침 (성능 유지)
@@ -3404,7 +3410,8 @@ const Orbs = (() => {
       g.drawImage(img, sx - (img.width >> 1), sy - (img.height >> 1));
     }
   }
-  return {drop, merge, update, draw, clear() { list = []; combo = 0; }, get count() { return list.length; }, get list() { return list; }};
+  const api = {muted: false, drop, merge, update, draw, clear() { list = []; combo = 0; }, get count() { return list.length; }, get list() { return list; }};
+  return api;
 })();
 
 /* =========================================================================
@@ -5877,7 +5884,7 @@ const Game = {
   skipTo(n) {
     for (let a = 1; a < n; a++) {
       this.act = a; this.unlocked = ACTS[a].unlocked.slice();
-      const lv = a === 1 ? 12 : a === 2 ? 20 : 26;
+      const lv = a === 1 ? 8 : a === 2 ? 15 : 22;   // 자동 플레이로 잰 막 끝 레벨 (design.md 부록)
       while (this.level < lv) { this.level++; Upgrades.apply(this, pick(Upgrades.roll(this, this.unlocked))); }
       this.kills += a * 400;
     }
@@ -5983,8 +5990,10 @@ const Game = {
     }
     Music.stop(1.0);                                 // 보스 음악 1초 페이드아웃 → 스토리 장면·다음 막 음악으로
     this.bossDefeated = true; this.restT = this.actCfg().restAfterBoss;
-    // 남은 요괴는 먹으로 흩어짐
+    // 남은 요괴는 먹으로 흩어짐. 혼은 남기지 않음 (한꺼번에 쏟아져 레벨업이 몰리지 않게)
+    Orbs.muted = true;
     for (let i = 0; i < EN.n; i++) if (!EN.dead[i]) Talismans.hurtEnemy(i, 9999, PAL.cream);
+    Orbs.muted = false;
     Hazards.clear();
     const d = ACTS[this.act].defeat;
     this.banner = {text: d[0], sub: d[1], t: 0, life: 3.5, color: PAL.cream};
