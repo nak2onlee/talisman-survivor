@@ -60,7 +60,9 @@ const Orbs = (() => {
       g.drawImage(img, sx - (img.width >> 1), sy - (img.height >> 1));
     }
   }
-  const api = {muted: false, drop, merge, update, draw, clear() { list = []; combo = 0; }, get count() { return list.length; }, get list() { return list; }};
+  // 혼부름 방울: 맵 전체의 구슬이 빨려 옴
+  function pullAll() { for (const o of list) if (!o.pull) { o.pull = true; o.pt = 0.4; o.t = Math.max(o.t, 0.3); } return list.length; }
+  const api = {muted: false, drop, merge, pullAll, update, draw, clear() { list = []; combo = 0; }, get count() { return list.length; }, get list() { return list; }};
   return api;
 })();
 
@@ -109,4 +111,61 @@ const HealItems = (() => {
     }
   }
   return {drop, update, draw, clear() { list = []; }, get count() { return list.length; }};
+})();
+
+/* =========================================================================
+   혼부름 방울 (무한 모드): 요괴를 잡으면 가끔 떨어진다. 주우면 맵에 흩어진 혼 구슬이 모두 빨려 온다.
+   무당이 흩어진 혼을 부를 때 흔드는 방울. 무한 모드 보스를 쓰러뜨리면 반드시 하나 떨어진다.
+   ========================================================================= */
+const SoulBell = (() => {
+  let list = [], cd = 0;
+  function drop(x, y, force = false) {
+    if (list.length || (!force && cd > 0)) return;
+    list.push({x, y, vy: -70, z: 0, t: 0});
+    cd = CFG.bell.cooldown;
+    FX.text(x, y - 20, '혼부름 방울!', PAL.gold, 'small', 1.1, -20);
+    FX.burst(x, y - 6, 12, [PAL.gold, PAL.o, PAL.white], 60, 0.5);
+  }
+  // 요괴가 쓰러질 때 (무한 모드에서만)
+  function tryDrop(x, y, big) {
+    if (Game.act !== ENDLESS || list.length || cd > 0) return;
+    if (Math.random() < (big ? CFG.bell.giantChance : CFG.bell.chance)) drop(x, y);
+  }
+  function update(dt, P) {
+    if (cd > 0) cd -= dt;
+    for (const it of list) {
+      it.t += dt;
+      if (it.t < 0.5) { it.z = Math.max(0, it.z - it.vy * dt); it.vy += 240 * dt; if (it.z === 0 && it.vy > 0) it.vy = 0; }
+      if (it.t > CFG.bell.life) { it.gone = true; continue; }
+      if (it.t > 0.4 && Math.hypot(P.x - it.x, P.y - 6 - it.y) < CFG.bell.pickup + 4) {
+        it.gone = true;
+        const n = Orbs.pullAll();
+        Sfx.bell(); FX.flash(0.25, PAL.soul);
+        FX.text(P.x, P.y - SPR.hero.spec.h - 4, n ? `혼이 모여든다 ×${n}` : '방울 소리가 울린다', PAL.soul, 'bold', 1.4, -20);
+        FX.burst(P.x, P.y - heroMid(), 26, [PAL.soul, PAL.soul2, PAL.gold, PAL.white], 110, 0.8);
+      }
+    }
+    if (list.some(i => i.gone)) list = list.filter(i => !i.gone);
+  }
+  function draw(g, cx, cy, t) {
+    for (const it of list) {
+      const left = CFG.bell.life - it.t;
+      if (left < 5 && ((t * 8) | 0) % 2) continue;                   // 사라지기 전 깜빡임
+      let sx = Math.round(it.x - cx), sy = Math.round(it.y - cy - it.z + Math.sin(t * 4 + it.x) * 1.5);
+      if (sx < -6 || sy < -6 || sx > W + 6 || sy > H + 6) {           // 화면 밖: 가장자리에 금빛 표시
+        const ex = clamp(sx, 6, W - 6), ey = clamp(sy, 6, H - 6);
+        g.fillStyle = PAL.gold; g.fillRect(ex - 2, ey - 2, 5, 5); g.fillStyle = PAL.ink; g.fillRect(ex - 1, ey - 1, 3, 3);
+        g.fillStyle = PAL.gold; g.fillRect(ex, ey, 1, 1);
+        continue;
+      }
+      g.fillStyle = 'rgba(28,26,36,0.35)'; g.fillRect(sx - 4, Math.round(it.y - cy) + 5, 9, 1);
+      // 혼빛 고리가 퍼져 나감
+      const ringR = 6 + ((t * 10) % 8), ringY = Math.round(it.y - cy) - 2;
+      g.fillStyle = PAL.soul2;
+      for (let k = 0; k < 16; k++) { const a = k / 16 * TAU; g.fillRect(Math.round(sx + Math.cos(a) * ringR), Math.round(ringY + Math.sin(a) * ringR * 0.6), 1, 1); }
+      const img = (t * 2 + it.x) % 2 < 0.25 ? ICON.bellShine : ICON.bell;
+      g.drawImage(img, sx - (img.width >> 1), sy - img.height + 4);
+    }
+  }
+  return {drop, tryDrop, update, draw, clear() { list = []; cd = 0; }, get count() { return list.length; }, get list() { return list; }};
 })();

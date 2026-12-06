@@ -123,7 +123,7 @@ const Game = {
   },
   // 막 시작: 화면의 요괴와 바닥 효과는 초기화, 먹물 가득
   resetAct() {
-    EN.clear(); Orbs.clear(); HealItems.clear(); Talismans.clear(); Boss.clear(); Hazards.clear(); FX.clear();
+    EN.clear(); Orbs.clear(); HealItems.clear(); SoulBell.clear(); Talismans.clear(); Boss.clear(); Hazards.clear(); FX.clear();
     Events.reset();
     Background.build(this.act);
     this.unlocked = ACTS[this.act].unlocked.slice();
@@ -296,9 +296,10 @@ const Game = {
       this.banner = {text: act.boss[0], sub: act.boss[1], t: 0, life: 3.2, color: this.act >= 2 ? PAL.P : PAL.red3};
     }
   },
-  onBossDefeated() {
+  onBossDefeated(bx, by) {
     if (this.act === ENDLESS) {                      // 무한 모드: 끝나지 않고 다음 보스를 기다림
       Music.request(this.musicKey(), true, 1.0, 1.0, 1.0);   // 보스 음악 1초 페이드아웃 → 무한 모드 곡(3막 곡) 처음부터 1초 페이드인
+      if (bx != null) SoulBell.drop(bx, by + 10, true);   // 보스를 쓰러뜨리면 혼부름 방울 하나
       this.bossSpawned = false; this.nextBoss = this.t + this.actCfg().endlessBossEvery;
       this.banner = {text: '보스를 쓰러뜨렸다', sub: '요괴는 끝없이 몰려온다', t: 0, life: 2.5, color: PAL.cream};
       return;
@@ -617,6 +618,7 @@ const Game = {
     const range = this.bossDefeated ? 9999 : CFG.orb.pickup + ABIL.magnet.range[this.abil.magnet];
     Orbs.update(wdt, P, range, v => this.gainXp(v));
     HealItems.update(wdt, P);
+    SoulBell.update(wdt, P);
     EN.compact();
     Orbs.merge(this.cam.x, this.cam.y);
     FX.update(wdt, dt);
@@ -666,6 +668,7 @@ const Game = {
     // 그리는 동안 화면이 살짝 어두워짐 (정신 집중일수록 더)
     if (this.stroke) { g.fillStyle = `rgba(20,18,30,${ABIL.focus.dark[this.abil.focus]})`; g.fillRect(0, 0, W, H); }
     HealItems.draw(g, cx, cy, this.realTime);
+    SoulBell.draw(g, cx, cy, this.realTime);
     Events.draw(g, cx, cy, this.realTime);
     Orbs.draw(g, cx, cy, this.realTime);
     EN.draw(g, cx, cy, this.realTime);

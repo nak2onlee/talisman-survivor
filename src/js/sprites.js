@@ -323,6 +323,8 @@ function coreFrame(f) {
 const ICON_ROWS = {
   orb: ['.TT.', 'TWWT', 'TWTT', '.TT.'],
   herb: ['..K.K..', '.KgKgK.', '..KgK..', '.KYKYK.', 'KYYyYYK', 'KYRRRYK', '.KYYyK.', '.KYyYK.', 'KyK.KyK', 'KK...KK'],
+  bell: ['...KKK...', '...KXK...', '..KKXKK..', '.KXoXXXK.', '.KXoXXXK.', 'KXXoXXXXK', 'KXXXXXXyK', 'KKKKKKKKK', '....K....', '...RrR...', '...R.R...'],
+  bellShine: ['...WWW...', '...WXW...', '..WWXWW..', '.WXoXXXW.', '.WXoXXXW.', 'WXXoXXXXW', 'WXXXXXXyW', 'WWWWWWWWW', '....W....', '...RrR...', '...R.R...'],
   herbShine: ['..W.W..', '.WgWgW.', '..WgW..', '.WYWYW.', 'WYYyYYW', 'WYRRRYW', '.WYYyW.', '.WYyYW.', 'WyW.WyW', 'WW...WW'],
   orbBig: ['..XXX..', '.XYYYX.', 'XYWWYyX', 'XYWYYyX', 'XYYYyyX', '.XyyyX.', '..XXX..'],
   heart: ['.KK.KK.', 'KRRKRRK', 'KROrRRK', 'KRRRRRK', '.KRRRK.', '..KRK..', '...K...'],

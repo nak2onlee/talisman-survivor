@@ -88,6 +88,7 @@ const Talismans = (() => {
       } else Orbs.drop(x, y, xp);
       if (EN.type[i] === ETYPE.GOBLIN) Events.dropTreasure(x, y);
       if (giant && !elite && Math.random() < CFG.heal.giantChance) HealItems.drop(x, y);
+      SoulBell.tryDrop(x, y, giant || !!elite);   // 무한 모드: 가끔 혼부름 방울
       if (EN.tag[i]) Events.onGone(EN.tag[i], i, true);
       if (Game.abil.splash && splashQ.length < 120) splashQ.push({x, y});
       Game.kills++; Game.score += giant ? 50 : 10 * xp;
