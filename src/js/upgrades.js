@@ -6,7 +6,7 @@
    ========================================================================= */
 const ABILITIES = [
   {id: 'inkpot', name: '큰 먹통', icon: 'drop', needs: null,
-    desc: lv => `먹물 최대량 +${ABIL.inkpot.max[lv] - ABIL.inkpot.max[lv - 1]}. 먹물 방울이 커진다`},
+    desc: lv => `먹물 최대량 +${ABIL.inkpot.max[lv] - ABIL.inkpot.max[lv - 1]}`},
   {id: 'inkflow', name: '먹 샘', icon: 'spring', needs: null,
     desc: lv => `먹물이 다시 차는 속도 +${Math.round(ABIL.inkflow.regen[lv] * 100)}% (그리지 않을 때)`},
   {id: 'thick', name: '굵은 붓', icon: 'brush', needs: null,
@@ -58,10 +58,17 @@ const EVOLUTIONS = [
   {id: 'fire', name: '화염 먹', icon: 'evoFire', needs: ['linger', 'thick'],
     desc: () => `일필·뇌부의 선이 불길이 되어 ${EVO.fire.dur}초간 타오르며 닿는 요괴를 태운다`},
   {id: 'great', name: '대봉인', icon: 'evoSeal', needs: ['sealup', 'engrave'],
-    desc: () => '봉인진 안의 일반 요괴를 즉시 봉인한다 (보스는 큰 피해)'},
+    desc: () => `봉인진 안의 작은 요괴(잡귀·떼거리·돌진·먹물 요괴)를 즉시 봉인한다. 큰 요괴·정예는 ${EVO.great.bigMul}배, 보스는 ${EVO.great.bossMul}배 피해`},
   {id: 'raijin', name: '뇌신 부적', icon: 'evoThunder', needs: ['chain', 'guard'],
     desc: () => `주위를 도는 부적 하나마다 ${EVO.raijin.every}초에 한 번 번개 기둥을 떨어뜨린다 (수호 부적 레벨 = 번개 수, 지금 ${Math.max(1, Game.abil.guard || 0)}줄기)`},
 ];
+const EVOLUTIONS_MORE = [
+  {id: 'blade', name: '칼날 금줄', icon: 'evoBlade', needs: ['rope', 'sharp'],
+    desc: () => `금줄 결계가 묶어 둔 동안 안의 요괴를 칼날처럼 계속 벤다 (초당 ${EVO.blade.dps}, 멈춘 요괴라 더 아프게)`},
+  {id: 'chainbomb', name: '연쇄 폭부', icon: 'evoBomb', needs: ['bomb', 'inkpot'],
+    desc: () => `폭부가 터진 뒤 바깥으로 작은 폭발 ${EVO.chainbomb.count}번이 연달아 퍼진다 (껍질도 깬다)`},
+];
+EVOLUTIONS.push(...EVOLUTIONS_MORE);
 const abilName = id => (ABILITIES.find(a => a.id === id) || {}).name || id;
 // 이 능력이 재료인 진화 (아직 안 얻은 것)
 const evoFor = (G, id) => EVOLUTIONS.find(e => e.needs.includes(id) && !G.evo[e.id]);
@@ -135,6 +142,8 @@ const ABIL_ICON_ROWS = {
   // 진화
   evoFire: ['....o....', '...oe....', '..oee.o..', '..eeteo..', '.oettteo.', '.etttote.', '.ettooote', '..etoote.', '...eeee..'],
   evoSeal: ['..XRRRX..', '.RRXXXRR.', 'XRX.R.XRX', 'RX.RRR.XR', 'RXRRXRRXR', 'RX.RRR.XR', 'XRX.R.XRX', '.RRXXXRR.', '..XRRRX..'],
+  evoBlade: ['YYYYYYYYY', 'YW.....WY', 'Y.W...W.Y', 'Y..W.W..Y', 'Y...W...Y', 'Y..W.W..Y', 'Y.W...W.Y', 'YW.....WY', 'YYYYYYYYY'],
+  evoBomb: ['....o....', '...oeo...', '..oetoe..', '..e.t.e..', '.oe.t.eo.', '.e..o..e.', 'oe.....eo', 'eeeeeeeee', '.o.e.e.o.'],
   evoThunder: ['.KKKKKKK.', '.KYYYJYK.', '.KYYJJYK.', '.KYJJYYK.', '.KJJJJYK.', '.KYYJJYK.', '.KYJJYYK.', '.KYJYYYK.', '.KKKKKKK.'],
 };
 function abilIcon(key) {

@@ -334,7 +334,7 @@ const UI = (() => {
     for (const a of ABILITIES) if (G.abil[a.id] > 0 && a.variant) rows.push({icon: a.icon, name: a.name, lv: `${G.abil[a.id]}/${abilMax(a)}`, max: G.abil[a.id] >= abilMax(a), frame: PAL.U});
     let ty = y + 38;
     if (!rows.length) drawText(g, '아직 고른 능력이 없다', x + w / 2, ty + 20, 'body', PAL.ink3, 'center');
-    const colW = (w - 24) / 2, rowH = 21, perCol = Math.max(1, Math.floor((h - 76) / rowH));
+    const colW = (w - 24) / 2, rowH = 19, perCol = Math.max(1, Math.floor((h - 76) / rowH));
     rows.slice(0, perCol * 2).forEach((r, k) => {
       const cx = Math.round(x + 10 + Math.floor(k / perCol) * (colW + 4)), cy = ty + (k % perCol) * rowH;
       const img = abilIcon(r.icon);
@@ -489,35 +489,34 @@ const UI = (() => {
       codexTabs(g, 'evo');
       const found = EVOLUTIONS.filter(e => Records.codex[e.id]).length;
       drawText(g, `발견 ${found} / ${EVOLUTIONS.length} · 주 능력을 최대로, 짝 능력을 함께 가지면 진화한다`, W / 2, 52, 'small', PAL.ink2, 'center');
-      let y = 74;
-      for (const e of EVOLUTIONS) {
+      let y = 68;
+      for (const e of EVOLUTIONS) {                                 // 한 줄: 이름 + 재료(오른쪽), 아래에 설명
         const got = Records.codex[e.id], [m, p] = e.needs.map(n => ABILITIES.find(a => a.id === n));
-        pxRect(g, W / 2 - 214, y, 24, 24, got ? PAL.ink : PAL.paper); pxFrame(g, W / 2 - 214, y, 24, 24, got ? PAL.gold : PAL.ink3);
-        g.drawImage(got ? abilIcon(e.icon) : ICON.iconLock, W / 2 - 207, y + 7);
-        drawText(g, got ? e.name : '???', W / 2 - 182, y, 'bold', got ? PAL.ink : PAL.ink3);
-        drawText(g, got ? `${m.name} 최대 + ${p.name}` : '재료: ??? + ???', W / 2 - 182, y + 15, 'small', got ? PAL.red2 : PAL.ink3);
-        paragraph(g, got ? e.desc() : '아직 발견하지 못한 진화. 어떤 두 능력을 함께 키우면 나타난다', W / 2 - 182, y + 28, 390, 'small', got ? PAL.ink2 : PAL.ink3, 11);
-        y += 62;
+        pxRect(g, W / 2 - 236, y, 24, 24, got ? PAL.ink : PAL.paper); pxFrame(g, W / 2 - 236, y, 24, 24, got ? PAL.gold : PAL.ink3);
+        g.drawImage(got ? abilIcon(e.icon) : ICON.iconLock, W / 2 - 229, y + 7);
+        drawText(g, got ? e.name : '???', W / 2 - 204, y, 'bold', got ? PAL.ink : PAL.ink3);
+        drawText(g, got ? `${m.name} 최대 + ${p.name}` : '재료: ??? + ???', W / 2 + 236, y + 2, 'small', got ? PAL.red2 : PAL.ink3, 'right');
+        paragraph(g, got ? e.desc() : '아직 발견하지 못한 진화. 어떤 두 능력을 함께 키우면 나타난다', W / 2 - 204, y + 15, 440, 'small', got ? PAL.ink2 : PAL.ink3, 11);
+        y += 49;
       }
       buttonList(g, [{label: '뒤로', action: back}], W / 2, 318, 120);
     } else if (page === 'evo') {
-      panel(g, W / 2 - 230, 40, 460, 270);
-      drawText(g, '진화 안내', W / 2, 52, 'big', PAL.ink, 'center');
-      drawText(g, '주 능력을 최대(Lv 5)로 올리고 짝 능력을 가지고 있으면, 다음 레벨업에 진화 카드가 나온다', W / 2, 76, 'small', PAL.ink2, 'center');
-      let y = 98;
+      panel(g, W / 2 - 250, 14, 500, 332);
+      drawText(g, '진화 안내', W / 2, 24, 'big', PAL.ink, 'center');
+      drawText(g, '주 능력을 최대(Lv 5)로 올리고 짝 능력을 가지고 있으면, 다음 레벨업에 진화 카드가 나온다', W / 2, 50, 'small', PAL.ink2, 'center');
+      let y = 68;
       for (const e of EVOLUTIONS) {
         const [m, p] = e.needs.map(n => ABILITIES.find(a => a.id === n)), got = G.evo[e.id];
         const known = got || G.abil[m.id] > 0 || G.abil[p.id] > 0;          // 재료를 하나라도 가져 봤으면 공개
-        pxRect(g, W / 2 - 214, y, 24, 24, got ? PAL.ink : PAL.paper); pxFrame(g, W / 2 - 214, y, 24, 24, got ? PAL.gold : PAL.ink);
-        g.drawImage(known ? abilIcon(e.icon) : ICON.iconLock, W / 2 - 207, y + 7);
-        drawText(g, known ? e.name : '???', W / 2 - 182, y, 'bold', known ? PAL.ink : PAL.ink3);
-        if (got) drawText(g, '얻음', W / 2 + 214, y + 1, 'small', PAL.red, 'right');
+        pxRect(g, W / 2 - 236, y, 24, 24, got ? PAL.ink : PAL.paper); pxFrame(g, W / 2 - 236, y, 24, 24, got ? PAL.gold : PAL.ink);
+        g.drawImage(known ? abilIcon(e.icon) : ICON.iconLock, W / 2 - 229, y + 7);
+        drawText(g, known ? e.name : '???', W / 2 - 204, y, 'bold', known ? PAL.ink : PAL.ink3);
         const lv = n => `Lv ${G.abil[n.id]}`;
-        drawText(g, `${m.name} 최대 (${lv(m)}) + ${p.name} (${lv(p)})`, W / 2 - 182, y + 15, 'small', known ? PAL.red2 : PAL.ink3);
-        if (known) paragraph(g, e.desc(), W / 2 - 182, y + 28, 390, 'small', PAL.ink2, 11);
-        y += 62;
+        drawText(g, (got ? '얻음 · ' : '') + `${m.name} 최대 (${lv(m)}) + ${p.name} (${lv(p)})`, W / 2 + 236, y + 2, 'small', got ? PAL.red : known ? PAL.red2 : PAL.ink3, 'right');
+        if (known) paragraph(g, e.desc(), W / 2 - 204, y + 15, 440, 'small', PAL.ink2, 11);
+        y += 49;
       }
-      buttonList(g, [{label: '뒤로', action: back}], W / 2, 284, 120);
+      buttonList(g, [{label: '뒤로', action: back}], W / 2, 318, 120);
     } else if (page === 'settings') {
       panel(g, W / 2 - 170, 40, 340, 270);
       drawText(g, '설정', W / 2, 52, 'big', PAL.ink, 'center');

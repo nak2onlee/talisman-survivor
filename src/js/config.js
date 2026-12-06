@@ -299,7 +299,9 @@ const ABIL = {
 const EVO_RULE = {mainLv: 5, partnerLv: 1};
 const EVO = {
   fire:   {dur: 5, dps: 14, extraWidth: 5},            // 화염 먹: 일필·뇌부 선이 불길로 남음 (잔먹 대신)
-  great:  {bossMul: 1.6},                              // 대봉인: 안의 일반 요괴 즉시 봉인, 보스는 피해 배율만
+  great:  {bossMul: 1.6, bigMul: 1.5},                 // 대봉인: 안의 작은 일반 요괴는 즉시 봉인, 큰 요괴·정예는 bigMul배, 보스는 bossMul배
+  blade:  {dps: 10},                                   // 칼날 금줄: 금줄이 묶어 둔 동안 안의 요괴를 벰
+  chainbomb: {count: 6, radius: 26, mul: 0.8, gap: 0.09, out: 16},   // 연쇄 폭부: 폭발 고리 바깥으로 작은 폭발 count번 (피해는 폭발 피해의 mul배)
   raijin: {every: 1.0, dmg: 9, radius: 26, range: 170, chain: 2, chainDmg: 5},    // 뇌신 부적: 수호 부적 레벨만큼 번개 기둥 (한 줄기 피해는 낮게, 다 맞으면 예전보다 셈)
 };
 

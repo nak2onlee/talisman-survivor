@@ -21,7 +21,9 @@ function ropeVulnMul() { return 1 + CFG.talisman.ropeVuln + ABIL.rope.vuln[Game.
 const Talismans = (() => {
   let effects = [];     // 발동 순간의 연출 (짧게)
   let src = null;
-  let noInk = 0;         // 이번 획에서 먹물 회복에 세지 않는 맞힘 (껍질·방패에 막힘, 이미 멈춘 요괴를 금줄로 다시 묶음)       // 지금 피해를 주는 부적 (분열 요괴: 봉인진으로 잡으면 갈라지지 않음)
+  let noInk = 0;
+  let blasts = [];       // 연쇄 폭부: 시간차로 터질 작은 폭발
+  const SMALL_TYPES = [ETYPE.JABGWI, ETYPE.SWARM, ETYPE.CHARGER, ETYPE.SPITTER];   // 대봉인이 즉시 봉인하는 작은 요괴         // 이번 획에서 먹물 회복에 세지 않는 맞힘 (껍질·방패에 막힘, 이미 멈춘 요괴를 금줄로 다시 묶음)       // 지금 피해를 주는 부적 (분열 요괴: 봉인진으로 잡으면 갈라지지 않음)
   let splashQ = [];     // 먹물 터짐: 쓰러진 자리 (다음 업데이트에 터짐 → 연쇄)
   let echoes = [];      // 되돌아 베기: 잠시 뒤 다시 베는 선
   let splits = [];      // 분열: 다음 업데이트에 갈라져 나옴 (같은 획에 바로 다시 맞지 않게)
@@ -233,7 +235,9 @@ const Talismans = (() => {
       if (x < bb.x0 || x > bb.x1 || y < bb.y0 || y > bb.y1 || EN.dead[i]) continue;
       if (!insideSeal(i, poly)) continue;
       hits++;
-      hurtEnemy(i, great ? EN.hp[i] * 10 + 999 : dmg, PAL.red3, !great);   // 즉시 봉인은 숫자 대신 먹으로 흩어짐
+      // 대봉인: 작은 일반 요괴만 즉시 봉인 (숫자 대신 먹으로 흩어짐). 큰 요괴·껍질·정예·도깨비는 큰 피해
+      const small = great && !EN.elite[i] && SMALL_TYPES.includes(EN.type[i]);
+      hurtEnemy(i, small ? EN.hp[i] * 10 + 999 : great ? dmg * EVO.great.bigMul : dmg, PAL.red3, !small);
     }
     if (Boss.onSeal(poly)) hits++;               // 묵귀의 핵: 거대 봉인진으로만
     else if (Boss.hittable() && Boss.inside(poly)) { Boss.hurt(dmg * (great ? EVO.great.bossMul : 1)); hits++; }
@@ -404,11 +408,29 @@ const Talismans = (() => {
     if (Boss.hittable() && Boss.inside(poly)) { Boss.ropeHit(CFG.talisman.ropeBossFreeze + ABIL.rope.dur[lv] * 0.4); hits++; }
     Hazards.cutByPoly(poly);
     effects.push({kind: 'rope', age: 0, life: dur, img: ropeImage(poly, lv), flash: renderStroke(poly, PAL.white, PAL.cream, 2, true)});
+    if (Game.evo.blade) {                       // 칼날 금줄: 묶어 둔 동안 안을 계속 벰
+      marks.push({kind: 'blade', poly, ring, dps: EVO.blade.dps, t: dur, max: dur, tick: 0, img: renderStroke(poly, PAL.white, PAL.L, 1, true)});
+    }
     if (hits >= 5) FX.shake(2);
     Sfx.rope();
     return hits;
   }
 
+  // 연쇄 폭부의 작은 폭발 하나 (폭발이라 껍질도 깸)
+  function chainBlast(bl) {
+    const C = EVO.chainbomb;
+    src = 'bomb';
+    try {
+      for (let i = 0; i < EN.n; i++) {
+        if (EN.dead[i] || Math.hypot(EN.x[i] - bl.x, EN.y[i] - bl.y) > C.radius + EN.r[i]) continue;
+        if (!hurtEnemy(i, bl.dmg, PAL.o)) knock(i, bl.x, bl.y, 120);
+      }
+      if (Boss.hittable() && Boss.pointHit(bl.x, bl.y, C.radius)) Boss.hurt(bl.dmg);
+    } finally { src = null; }
+    effects.push({kind: 'ring', age: 0, life: 0.3, x: bl.x, y: bl.y, r: C.radius, color: PAL.o});
+    FX.burst(bl.x, bl.y, 12, [PAL.o, PAL.e, PAL.t], 80, 0.4, 2);
+    FX.shake(2); Sfx.thud();
+  }
   // ---- 폭부: 삼각형 안에 피해 → 그 자리에서 바깥으로 폭발 (갑각 요괴의 껍질을 깨는 유일한 방법)
   function castBomb(polyRaw) {
     src = 'bomb';
@@ -442,6 +464,13 @@ const Talismans = (() => {
     FX.alongLine(ring, 30, PAL.o, 90, 0.5);
     FX.flash(0.2, PAL.e); FX.shake(hits >= 4 ? 7 : 4);
     Sfx.bomb();
+    if (Game.evo.chainbomb) {                   // 연쇄 폭부: 바깥으로 둥글게 작은 폭발이 차례로
+      const C = EVO.chainbomb, a0 = Math.random() * TAU;
+      for (let k = 0; k < C.count; k++) {
+        const a = a0 + k / C.count * TAU, d = R + blast + C.out;
+        blasts.push({x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d * 0.8, t: 0.12 + k * C.gap, dmg: T.bombBlastDmg * mul * C.mul});
+      }
+    }
     return hits;
   }
 
@@ -505,6 +534,8 @@ const Talismans = (() => {
   function update(dt) {
     if (bossBurnCd > 0) bossBurnCd -= dt;
     for (const e of echoes) if ((e.t -= dt) <= 0) echoStrike(e);
+    for (const bl of blasts) if ((bl.t -= dt) <= 0) chainBlast(bl);
+    if (blasts.length) blasts = blasts.filter(bl => bl.t > 0);
     echoes = echoes.filter(e => e.t > 0);
     doSplash();
     doSplits();
@@ -523,8 +554,8 @@ const Talismans = (() => {
           if (EN.burnCd[i] <= 0) EN.burnN[i] = 0;
           if (EN.burnN[i] >= CFG.trail.maxStack) continue;
           const inside = m.line ? distToPolyline(x, y, m.line) < m.width + EN.r[i] : pointInPoly(x, y, m.poly);
-          const col = m.kind === 'engrave' ? PAL.red3 : m.kind === 'fire' ? PAL.o : PAL.cream;
-          if (inside) { if (EN.burnN[i]++ === 0) EN.burnCd[i] = 0.24; hurtEnemy(i, dmg, col); if (Math.random() < 0.3) FX.particle(x, y, rand(-10, 10), -30, 0.4, m.kind === 'linger' ? PAL.ink3 : col); }
+          const col = m.kind === 'engrave' ? PAL.red3 : m.kind === 'fire' ? PAL.o : m.kind === 'blade' ? PAL.white : PAL.cream;
+          if (inside) { if (EN.burnN[i]++ === 0) EN.burnCd[i] = 0.24; hurtEnemy(i, dmg, col); if (m.kind === 'blade' && Math.random() < 0.5) FX.particle(x + rand(-5, 5), y - 4, rand(-60, 60), rand(-40, 10), 0.2, PAL.white); if (Math.random() < 0.3) FX.particle(x, y, rand(-10, 10), -30, 0.4, m.kind === 'linger' ? PAL.ink3 : col); }
         }
         if (bossBurnCd <= 0) bossBurnN = 0;
         if (Boss.hittable() && bossBurnN < CFG.trail.maxStack) {
@@ -680,9 +711,9 @@ const Talismans = (() => {
       } else if (e.kind === 'greatSeal') {         // 대봉인: 진이 세 겹으로 커지며 번쩍
         const k = Math.min(2, (e.age / 0.12) | 0);
         if (((e.age * 24) | 0) % 2 === 0) for (let q = 0; q <= k; q++) g.drawImage(e.imgs[q].cv, e.imgs[q].x - cx, e.imgs[q].y - cy);
-      } else if (e.kind === 'ring') {              // 번개 기둥이 떨어진 자리의 고리
+      } else if (e.kind === 'ring') {              // 번개 기둥이 떨어진 자리의 고리 (연쇄 폭부는 주황)
         if (e.age < 0) continue;
-        pxCircle(g, Math.round(e.x - cx), Math.round(e.y - cy), Math.round(e.r * (0.5 + e.age / e.life * 0.6)), PAL.J);
+        pxCircle(g, Math.round(e.x - cx), Math.round(e.y - cy), Math.round(e.r * (0.5 + e.age / e.life * 0.6)), e.color || PAL.J);
       } else if (e.kind === 'ring2') {
         if (e.age > 0.12) g.drawImage(e.img.cv, e.img.x - cx, e.img.y - cy);
       } else if (e.kind === 'wave') {
@@ -698,6 +729,6 @@ const Talismans = (() => {
       }
     }
   }
-  function clear() { effects = []; marks = []; guardBossCd = 0; raijinT = 0; echoes = []; splashQ = []; splits = []; src = null; }
+  function clear() { blasts = []; effects = []; marks = []; guardBossCd = 0; raijinT = 0; echoes = []; splashQ = []; splits = []; src = null; }
   return {resolve, cast, update, updateGuard, drawGuard, drawMarks, drawEffects, clear, hurtEnemy, knock};
 })();
