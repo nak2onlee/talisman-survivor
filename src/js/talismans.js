@@ -20,7 +20,8 @@ function ropeVulnMul() { return 1 + CFG.talisman.ropeVuln + ABIL.rope.vuln[Game.
 
 const Talismans = (() => {
   let effects = [];     // 발동 순간의 연출 (짧게)
-  let src = null;       // 지금 피해를 주는 부적 (분열 요괴: 봉인진으로 잡으면 갈라지지 않음)
+  let src = null;
+  let noInk = 0;         // 이번 획에서 먹물 회복에 세지 않는 맞힘 (껍질·방패에 막힘, 이미 멈춘 요괴를 금줄로 다시 묶음)       // 지금 피해를 주는 부적 (분열 요괴: 봉인진으로 잡으면 갈라지지 않음)
   let splashQ = [];     // 먹물 터짐: 쓰러진 자리 (다음 업데이트에 터짐 → 연쇄)
   let echoes = [];      // 되돌아 베기: 잠시 뒤 다시 베는 선
   let splits = [];      // 분열: 다음 업데이트에 갈라져 나옴 (같은 획에 바로 다시 맞지 않게)
@@ -54,6 +55,7 @@ const Talismans = (() => {
           FX.burst(EN.x[i], EN.y[i], 4, [PAL.white, PAL.C], 50, 0.25);
           Sfx.block();
         }
+        noInk++;
         return false;
       }
     }
@@ -64,6 +66,7 @@ const Talismans = (() => {
         FX.burst(EN.x[i], EN.y[i], 5, [PAL.white, AFFIX_INFO[AFFIX.SHIELD].color], 50, 0.25);
         Sfx.block();
       }
+      noInk++;
       return false;
     }
     dmg *= dmgMul() * ropeVuln(i);
@@ -386,6 +389,7 @@ const Talismans = (() => {
       const inside = insideSeal(i, poly);
       if (!inside && !(reach && distToPolyline(x, y, ring) < reach)) continue;
       hits++;
+      if (EN.freeze[i] > 0.5) noInk++;           // 이미 멈춘 요괴를 또 묶은 것은 먹물 회복에 안 셈 (같은 무리를 계속 묶어 먹을 버는 것 방지)
       EN.freeze[i] = Math.max(EN.freeze[i], dur); EN.interrupt(i);
       EN.vx[i] = EN.vy[i] = 0;
       if (lvP) {                                  // 끌어당기는 금줄: 가운데로 끌려감 (밀려나는 속도로 이동)
@@ -443,6 +447,7 @@ const Talismans = (() => {
   function cast(res) {
     const t = resolve(res, Game.unlocked);
     if (!t) { Sfx.fizzle(); return null; }
+    noInk = 0;
     const pts = res.poly || res.line;
     const hits = t === 'seal' ? castSeal(res.poly) : t === 'rope' ? castRope(res.poly) : t === 'thunder' ? castThunder(res.line || res.poly)
       : t === 'bomb' ? castBomb(res.poly) : castSlash(res.line || res.poly);
@@ -452,8 +457,10 @@ const Talismans = (() => {
     const color = {seal: PAL.red3, thunder: PAL.J, rope: PAL.Y, bomb: PAL.o}[t] || PAL.white;
     FX.text(c.x, c.y - 10, hits ? `${short} ×${hits}` : name, color, 'big', 1.0, -18);
     // 한 획으로 여러 마리를 맞히면 먹물 회복 → "모아서 크게 그리기" 보상
-    if (hits >= CFG.ink.multiHitMin) {
-      const gain = hits * CFG.ink.perHit;
+    // 껍질·방패에 막힌 요괴처럼 실제로 통하지 않은 맞힘은 빼고 센다 (죽지 않는 요괴로 먹물을 무한히 버는 것 방지)
+    const inkHits = Math.max(0, hits - noInk);
+    if (inkHits >= CFG.ink.multiHitMin) {
+      const gain = inkHits * CFG.ink.perHit;
       Game.ink = Math.min(Game.inkMax(), Game.ink + gain);
       FX.text(c.x, c.y + 6, `먹 +${Math.round(gain)}`, PAL.soul, 'small', 1.0, -14);
     }
