@@ -177,6 +177,7 @@ const Game = {
     const P = this.player;
     if (!carry) this.newRun();
     CFG.acts[ENDLESS].start = carry ? 600 : 0;        // 요괴 체력 계산용 "게임 전체 시간"
+    CFG.acts[ENDLESS].xpMul = carry ? CFG.acts[ENDLESS].xpMulCarry : CFG.acts[ENDLESS].xpMulFresh;   // 혼의 양 배율
     this.act = ENDLESS;
     if (carry) P.hp = Math.min(P.maxHp, P.hp + Math.ceil(P.maxHp / 2));
     this.endlessCarry = !!carry;
@@ -679,6 +680,7 @@ const Game = {
     Background.drawVignette(g);
     FX.drawTexts(g, cx, cy);
     if (this.debug) UI.drawDebug(g, cx, cy);
+    if (this.dev && this.lastError) drawText(g, `오류: ${this.lastError.msg} (${this.lastError.where})`.slice(0, 90), 4, H - 12, 'small', PAL.red3, 'left', PAL.ink);
     if (FX.S.flash > 0) { g.globalAlpha = Math.min(0.35, FX.S.flash); g.fillStyle = FX.S.flashColor; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
     if (st !== 'intro') UI.drawHud(g);
     UI.drawOverlay(g);

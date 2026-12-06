@@ -156,6 +156,8 @@ const CFG = {
       endlessBossFirst: 90, endlessBossEvery: 100,
       endlessBosses: [1, 2],                  // 돌탈 수문장 → 스승의 그림자 → ... (묵귀는 엔딩 보스라 제외)
       endlessBossHpUp: 0.6,                   // 돌아올 때마다 체력 +60%
+      xpMulFresh: 1.5,                        // 혼의 양 배율: 타이틀에서 새로 시작 (Lv 1부터)
+      xpMulCarry: 2.5,                        //               엔딩 뒤 이어서 (Lv 25 안팎이라 레벨마다 필요한 혼이 많음)
     },
   },
 

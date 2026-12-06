@@ -32,17 +32,29 @@
 
   let paused = /[?&]test/.test(location.search);        // 자동 테스트용: 루프 대신 step()으로 진행
   let last = performance.now(), acc = 0, frames = 0, fpsT = 0;
+  // 오류가 나도 게임이 멈추지 않게: 다음 프레임을 먼저 예약하고, 오류는 기록만 해 둔다
+  // (기록은 localStorage 'dsv.errors'에 최근 10개. 개발자 모드에서는 화면 아래에 표시)
+  function report(where, e) {
+    const rec = {at: new Date().toISOString(), where, msg: String(e && e.message || e), stack: String(e && e.stack || '').split('\n').slice(0, 6).join(' / '),
+      state: Game.state, act: Game.act, t: +(Game.t || 0).toFixed(1), boss: Boss.alive() ? Boss.name : null};
+    const list = Store.get('errors', []); list.push(rec); while (list.length > 10) list.shift(); Store.set('errors', list);
+    Game.lastError = rec; console.error('[오류]', rec);
+  }
+  let errCount = 0;
   function frame(now) {
+    requestAnimationFrame(frame);
     let dt = (now - last) / 1000; last = now;
     if (dt > 0.25) dt = 0.25;                               // 탭 전환 등으로 멈췄다 돌아온 경우
     if (!paused) {
       acc += dt;
-      while (acc >= STEP) { Game.update(STEP); acc -= STEP; }
+      while (acc >= STEP) {
+        acc -= STEP;
+        try { Game.update(STEP); } catch (e) { if (errCount++ < 20) report('update', e); }
+      }
     }
-    Game.render(ctx);
+    try { Game.render(ctx); } catch (e) { if (errCount++ < 20) report('render', e); }
     frames++; fpsT += dt;
     if (fpsT >= 1) { Game.fps = frames; frames = 0; fpsT = 0; }
-    requestAnimationFrame(frame);
   }
 
   async function boot() {
