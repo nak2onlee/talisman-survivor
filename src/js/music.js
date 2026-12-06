@@ -17,6 +17,7 @@ const MUSIC_TRACKS = {
   bgm_act2: {loop: [83.85, 160.89], playToEnd: false},
   bgm_act3: {loop: [47.28, 136.37], introEnd: 192},       // 마무리 부분(192초 뒤)은 안 틂
   bgm_boss: {loop: [26.22, 76.93], playToEnd: false},     // 보스 셋 공통
+  bgm_story: {loop: [75.19, 159.17], playToEnd: false},   // 타이틀 화면, 스토리 장면
 };
 // 상황 → 곡 이름. 다른 상황 이름을 쓰면 그 상황을 따라감. null = 음악 없음
 const MUSIC_PLAN = {
@@ -25,6 +26,7 @@ const MUSIC_PLAN = {
   act2: 'bgm_act2', boss2: 'bgm_boss',
   act3: 'bgm_act3', boss3: 'bgm_boss',
   endless: null, boss_endless: 'bgm_boss',
+  title: 'bgm_story', story: 'bgm_story',
 };
 
 const Music = (() => {
@@ -89,12 +91,13 @@ const Music = (() => {
     cur.segs = cur.segs.filter(s => s.T + (s.to - s.from) > now - 1);
   }
   // phase: 'intro'(처음 한 번, 곡 끝까지) / 'loop'(반복 구간). pos: 곡 안의 위치(초)
-  function startAt(phase, pos, fadeIn) {
+  // fadeIn: false/0 = 바로, true = 0.3초, 숫자 = 그 초만큼 서서히. delay: 몇 초 뒤에 시작 (앞 곡이 다 줄어든 뒤 등)
+  function startAt(phase, pos, fadeIn, delay = 0) {
     const T = MUSIC_TRACKS[cur.track], [ls, le] = T.loop, len = buffers[cur.track].duration;
-    const now = ac.currentTime + 0.03;
+    const now = ac.currentTime + 0.03 + delay, fin = fadeIn === true ? FADE : +fadeIn || 0;
     cur.gain = ac.createGain();               // 이어 재생마다 새 음량 마디 (멈추며 사라지는 소리와 섞이지 않게)
     cur.gain.connect(out);
-    if (fadeIn) { cur.gain.gain.setValueAtTime(0, now); cur.gain.gain.linearRampToValueAtTime(1, now + FADE); }
+    if (fin) { cur.gain.gain.setValueAtTime(0, now); cur.gain.gain.linearRampToValueAtTime(1, now + fin); }
     else cur.gain.gain.setValueAtTime(1, now);
     // 첫 재생이 끝나는 곳: introEnd가 있으면 그 시각, playToEnd면 곡 끝, 아니면 반복 구간 끝
     let end = phase !== 'intro' ? le : T.introEnd ? Math.min(T.introEnd, len) : T.playToEnd ? len : le;
@@ -124,8 +127,10 @@ const Music = (() => {
     return cur.segs.length ? {phase: cur.segs[0].phase, pos: cur.segs[0].from} : {phase: 'intro', pos: 0};
   }
   // 지금 소리를 dur초 동안 줄이고 멈춤 (기본 0.3초)
+  let lastFadeEnd = 0;
   function fadeOutNow(dur = FADE) {
     const now = ac.currentTime, g = cur.gain.gain;
+    lastFadeEnd = Math.max(lastFadeEnd, now + dur);
     g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(0, now + dur);
     for (const s of cur.segs) { try { s.src.stop(now + dur + 0.02); } catch (e) { /* 이미 멈춤 */ } }
     cur.segs = [];
@@ -134,8 +139,8 @@ const Music = (() => {
 
   // ---- 바깥에서 쓰는 것
   /** 상황에 맞는 곡. 같은 곡이 이미 나오고 있으면 그대로 이어감. force: 처음부터 다시
-      fadeOut: 앞 곡을 줄이는 시간 (새 곡은 바로 처음부터 시작) */
-  function request(key, force = false, fadeOut = FADE) {
+      fadeOut: 앞 곡을 줄이는 시간, fadeIn: 새 곡을 키우는 시간, delay: 새 곡을 몇 초 뒤에 시작 */
+  function request(key, force = false, fadeOut = FADE, fadeIn = 0, delay = 0) {
     const track = resolve(key);
     if (!track) { stop(fadeOut); return; }
     if (!buffers[track]) { pending = {key, force}; return; }   // 아직 불러오는 중
@@ -143,7 +148,7 @@ const Music = (() => {
     if (cur && cur.track === track && !force) { if (!cur.playing && !cur.paused) startAt('intro', 0, false); return; }
     if (cur && cur.playing) fadeOutNow(fadeOut);
     cur = {track, gain: null, segs: [], nextAt: 0, playing: false, paused: null};
-    startAt('intro', 0, false);
+    startAt('intro', 0, fadeIn, delay);
   }
   /** 레벨업·일시정지: true면 페이드아웃하며 멈춤, false면 멈춘 지점부터 페이드인 */
   function setPaused(p) {
@@ -164,6 +169,7 @@ const Music = (() => {
   const debugSegs = () => cur ? cur.segs.map(s => ({T: +s.T.toFixed(3), from: +s.from.toFixed(3), to: +s.to.toFixed(3), phase: s.phase})) : [];
 
   return {load, request, setPaused, stop, setVolume, tick, seek, debugSegs,
+    get fading() { return !!(ac && lastFadeEnd > ac.currentTime); },     // 앞 곡이 아직 줄어드는 중인가
     get track() { return cur && cur.track; }, get playing() { return !!(cur && cur.playing); },
     get position() { return cur && ac && cur.segs.length ? position() : null; }, get ready() { return Object.keys(buffers); }};
 })();

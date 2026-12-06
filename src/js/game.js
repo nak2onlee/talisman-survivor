@@ -131,12 +131,14 @@ const Game = {
     const m = location.search.match(/[?&]act=(\d)/);            // 테스트용: ?act=2 → 1막을 마친 것처럼 레벨을 올려 2막부터
     if (m && +m[1] > 1 && ACTS[+m[1]]) { this.skipTo(+m[1]); return; }
     this.resetAct();
-    Music.stop();                                    // 음악은 부적 소개를 넘기고 실제로 시작할 때부터 (beginPlay)
+    Music.stop(1.0);                                 // 타이틀 음악 1초 페이드아웃 → 프롤로그 (막 음악은 부적 소개를 넘길 때부터)
     this.startStory('prologue', () => { this.state = 'intro'; this.introT = 0; UI.resetSel(); });   // 프롤로그 → 1막 부적 소개
   },
   // ---------- 스토리 장면 (story.js). 끝나면 onDone
   startStory(id, onDone) {
     this.cancelStroke();
+    // 스토리 음악: 처음부터 1초 페이드인. 앞 곡이 줄어드는 중이면 다 줄어든 뒤 시작
+    Music.request('story', true, 1.0, 1.0, Music.fading ? 1.0 : 0);
     Story.start(id, onDone);
     this.state = 'story'; UI.resetSel();
   },
@@ -163,13 +165,14 @@ const Game = {
     this.endlessCarry = !!carry;
     this.takeSnapshot();
     this.resetAct();
+    Music.stop(1.0);                                 // 타이틀 음악이 나오고 있었으면 1초 페이드아웃
     UI.resetSel();
     this.beginPlay();
   },
   // ---------- 그리기 연습: 요괴 없이 도형을 그려 보고 인식 결과를 확인
   startPractice() {
     this.newRun(); this.act = 1; this.resetAct();
-    Music.stop();
+    Music.stop(1.0);
     this.unlocked = ACTS[ENDLESS].unlocked.slice();
     this.cam.x = CFG.world.w / 2 - W / 2; this.cam.y = CFG.world.h * 0.72 - H / 2 - 20;
     this.practice = {results: [], done: {}};
@@ -445,10 +448,19 @@ const Game = {
     UI.resetSel();
   },
   closePause() { if (this.state === 'pause') { this.state = this.menu.from; UI.resetSel(); } },
-  toTitle() { Music.stop(); this.cancelStroke(); this.newRun(); this.resetAct(); this.practice = null; this.state = 'title'; UI.resetSel(); },
+  toTitle() {
+    Music.stop(0.5); this.titleMusic = false; this.cancelStroke(); this.newRun(); this.resetAct(); this.practice = null; this.state = 'title'; UI.resetSel();
+    if (Sfx.ctx) this.startTitleMusic();             // 버튼을 누른 입력으로 돌아온 것이므로 바로 타이틀 음악
+  },
 
   // ---------- 입력
+  // 타이틀 음악: 사용자가 처음 클릭하거나 키를 누른 순간부터 (브라우저 자동 재생 제한)
+  startTitleMusic() {
+    if (this.titleMusic) return;
+    if (this.state === 'title' || (this.state === 'pause' && this.menu.from === 'title')) { this.titleMusic = true; Music.request('title', true, 0.5, 0.5, Music.fading ? 0.5 : 0); }
+  },
   onKey(code) {
+    this.startTitleMusic();
     const st = this.state;
     if (code === 'F2') { this.debug = !this.debug; return; }
     if (st === 'title') {
@@ -505,6 +517,7 @@ const Game = {
     }
   },
   onPointerDown(p) {
+    this.startTitleMusic();
     if (this.state === 'play') this.startStroke(p);
     else if (this.state === 'practice') { if (!UI.click(p)) this.startStroke(p); }
     else if (this.state === 'story') Story.advance();
@@ -518,7 +531,8 @@ const Game = {
   // ---------- 업데이트
   update(dt) {
     this.realTime += dt;
-    Music.setPaused(this.state === 'levelup' || this.state === 'pause' || this.state === 'story');   // 레벨업·메뉴·스토리 장면: 페이드아웃하며 멈춤
+    // 레벨업·게임 중 메뉴: 페이드아웃하며 멈춤. 타이틀·스토리에서 연 메뉴는 그 음악을 그대로 둠
+    Music.setPaused(this.state === 'levelup' || (this.state === 'pause' && this.menu.from !== 'title' && this.menu.from !== 'story'));
     Music.tick();
     UI.update(dt);
     if (this.banner) { this.banner.t += dt; if (this.banner.t > this.banner.life) this.banner = null; }

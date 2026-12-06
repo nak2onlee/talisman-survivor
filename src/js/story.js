@@ -99,6 +99,7 @@ const Story = (() => {
   function finish() {
     if (s.fadeOut) return;
     s.fadeOut = 0.001;                                               // 짧게 어두워진 뒤 다음으로
+    Music.stop(1.0);                                                 // 스토리 음악 1초 페이드아웃
   }
   /** 스페이스바·클릭: 글자가 나오는 중이면 줄 전체, 다 나왔으면 다음 대사 */
   function advance() {

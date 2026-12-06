@@ -327,7 +327,7 @@ const UI = (() => {
       drawText(g, '일시정지', W / 2, 92, 'big', PAL.ink, 'center');
       buttonList(g, [
         {label: '계속하기', action: () => G.closePause()},
-        {label: '스토리 건너뛰기', action: () => { G.state = 'story'; Story.skip(); }},
+        {label: '스토리 건너뛰기', action: () => { G.state = 'story'; Music.stop(0.5); Story.skip(); }},
         {label: '설정', action: () => { G.menu.page = 'settings'; resetSel(); }},
         {label: '타이틀로', action: () => { Story.cancel(); G.toTitle(); }},
       ], W / 2, 118);
