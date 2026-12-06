@@ -279,12 +279,13 @@ const Game = {
     }
   },
   onBossDefeated() {
-    Music.stop(1.0);                                 // 보스 음악 1초 페이드아웃 → 스토리 장면·다음 막 음악으로
     if (this.act === ENDLESS) {                      // 무한 모드: 끝나지 않고 다음 보스를 기다림
+      Music.request(this.musicKey(), true, 1.0, 1.0, 1.0);   // 보스 음악 1초 페이드아웃 → 무한 모드 곡(3막 곡) 처음부터 1초 페이드인
       this.bossSpawned = false; this.nextBoss = this.t + this.actCfg().endlessBossEvery;
       this.banner = {text: '보스를 쓰러뜨렸다', sub: '요괴는 끝없이 몰려온다', t: 0, life: 2.5, color: PAL.cream};
       return;
     }
+    Music.stop(1.0);                                 // 보스 음악 1초 페이드아웃 → 스토리 장면·다음 막 음악으로
     this.bossDefeated = true; this.restT = this.actCfg().restAfterBoss;
     // 남은 요괴는 먹으로 흩어짐
     for (let i = 0; i < EN.n; i++) if (!EN.dead[i]) Talismans.hurtEnemy(i, 9999, PAL.cream);

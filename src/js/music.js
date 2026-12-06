@@ -25,7 +25,7 @@ const MUSIC_PLAN = {
   boss1: 'bgm_boss',       // 보스 셋 모두 같은 곡. 보스마다 다른 곡이 생기면 여기만 바꾸면 됨
   act2: 'bgm_act2', boss2: 'bgm_boss',
   act3: 'bgm_act3', boss3: 'bgm_boss',
-  endless: null, boss_endless: 'bgm_boss',
+  endless: 'bgm_act3', boss_endless: 'bgm_boss',   // 무한 모드는 3막 곡
   title: 'bgm_story', story: 'bgm_story',
 };
 

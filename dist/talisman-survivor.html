@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <!--
-그리기 서바이버 — 빌드 2026-12-06T07:58:56.176Z
+그리기 서바이버 — 빌드 2026-12-06T08:06:08.163Z
 
 이 파일에 들어 있는 갈무리(Galmuri) 폰트의 라이선스:
 Galmuri by quiple (Lee Minseo), SIL Open Font License 1.1
@@ -1609,7 +1609,7 @@ const MUSIC_PLAN = {
   boss1: 'bgm_boss',       // 보스 셋 모두 같은 곡. 보스마다 다른 곡이 생기면 여기만 바꾸면 됨
   act2: 'bgm_act2', boss2: 'bgm_boss',
   act3: 'bgm_act3', boss3: 'bgm_boss',
-  endless: null, boss_endless: 'bgm_boss',
+  endless: 'bgm_act3', boss_endless: 'bgm_boss',   // 무한 모드는 3막 곡
   title: 'bgm_story', story: 'bgm_story',
 };
 
@@ -5975,12 +5975,13 @@ const Game = {
     }
   },
   onBossDefeated() {
-    Music.stop(1.0);                                 // 보스 음악 1초 페이드아웃 → 스토리 장면·다음 막 음악으로
     if (this.act === ENDLESS) {                      // 무한 모드: 끝나지 않고 다음 보스를 기다림
+      Music.request(this.musicKey(), true, 1.0, 1.0, 1.0);   // 보스 음악 1초 페이드아웃 → 무한 모드 곡(3막 곡) 처음부터 1초 페이드인
       this.bossSpawned = false; this.nextBoss = this.t + this.actCfg().endlessBossEvery;
       this.banner = {text: '보스를 쓰러뜨렸다', sub: '요괴는 끝없이 몰려온다', t: 0, life: 2.5, color: PAL.cream};
       return;
     }
+    Music.stop(1.0);                                 // 보스 음악 1초 페이드아웃 → 스토리 장면·다음 막 음악으로
     this.bossDefeated = true; this.restT = this.actCfg().restAfterBoss;
     // 남은 요괴는 먹으로 흩어짐
     for (let i = 0; i < EN.n; i++) if (!EN.dead[i]) Talismans.hurtEnemy(i, 9999, PAL.cream);
