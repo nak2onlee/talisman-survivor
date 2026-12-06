@@ -59,7 +59,7 @@ const Game = {
   snapshot: null,
   menu: {page: 'main', from: 'play'},
   settings: {sfx: 8, bgm: 4, lenient: false},   // 기본: 효과음 80%, 배경음 40%
-  debug: false, god: false, lastRec: null, debugLog: [],
+  dev: false, debug: false, god: false, lastRec: null, debugLog: [],
   strokeLayer: null,
   previewT: 0, preview: null,
 
@@ -69,7 +69,8 @@ const Game = {
     this.settings = Object.assign(this.settings, saved, {ver: 2});
     Sfx.setVolume(this.settings.sfx / 10);
     Music.setVolume(this.settings.bgm / 10);
-    this.debug = /[?&]debug/.test(location.search);
+    this.dev = checkDevMode();                       // 개발자 모드 (?dev=<비밀 문구>)일 때만 디버그·시험 기능
+    this.debug = this.dev && /[?&]debug/.test(location.search);
     this.debugLog = Store.get('debugStrokes', []);
     this.strokeLayer = makeCanvas(W, H);
     Background.build(1);
@@ -128,7 +129,7 @@ const Game = {
   },
   startNewGame() {
     this.newRun();
-    const m = location.search.match(/[?&]act=(\d)/);            // 테스트용: ?act=2 → 1막을 마친 것처럼 레벨을 올려 2막부터
+    const m = this.dev && location.search.match(/[?&]act=(\d)/);            // 테스트용: ?act=2 → 1막을 마친 것처럼 레벨을 올려 2막부터
     if (m && +m[1] > 1 && ACTS[+m[1]]) { this.skipTo(+m[1]); return; }
     this.resetAct();
     Music.stop(1.0);                                 // 타이틀 음악 1초 페이드아웃 → 프롤로그 (막 음악은 부적 소개를 넘길 때부터)
@@ -465,7 +466,7 @@ const Game = {
   onKey(code) {
     this.startTitleMusic();
     const st = this.state;
-    if (code === 'F2') { this.debug = !this.debug; return; }
+    if (code === 'F2') { if (this.dev) this.debug = !this.debug; return; }
     if (st === 'title') {
       if (code === 'Space' || code === 'Enter' || code === 'NumpadEnter') { Sfx.ui(); UI.activate(); }
       else UI.navKey(code);
@@ -474,7 +475,7 @@ const Game = {
       else if (code === 'Space' || code === 'Enter') this.beginPlay();
     } else if (st === 'play') {
       if (code === 'Escape' || code === 'Space') this.openPause();
-      else if (this.debug) this.debugKey(code);
+      else if (this.dev && this.debug) this.debugKey(code);
     } else if (st === 'levelup') {
       if (code === 'Escape') this.openPause();                    // 레벨업 화면에서는 ESC만 메뉴
       else if (code === 'Digit1' || code === 'Numpad1') this.choose(0);

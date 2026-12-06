@@ -198,6 +198,7 @@ const UI = (() => {
       W / 2, 272, 'small', PAL.gold, 'center', PAL.ink);
     drawText(g, 'WASD 이동 · 마우스 왼쪽 버튼을 누른 채 그려서 부적 발동', W / 2, 290, 'small', PAL.paperHi, 'center', PAL.ink);
     drawText(g, 'Galmuri by quiple, SIL Open Font License 1.1', W / 2, H - 14, 'small', PAL.paper2, 'center');
+    if (Game.dev) drawText(g, '개발자 모드', W - 6, H - 14, 'small', PAL.red3, 'right');
   }
 
   // ---------- 부적 해금 안내 (막 시작)
@@ -449,7 +450,8 @@ const UI = (() => {
       slider('효과음 크기', 'sfx', false);
       slider('배경음 크기', 'bgm', false);
       toggle('너그러운 판정', 'lenient', '덜 닫힌 원이나 삐뚤어진 도형도 더 쉽게 인정한다. 터치패드로 할 때 추천');
-      // 디버그 모드는 설정에 저장하지 않음 (F2로도 켜고 끔)
+      // 디버그 모드는 설정에 저장하지 않음 (F2로도 켜고 끔). 개발자 모드에서만 보임
+      if (G.dev) {
       const i = addButton({x, y, w, h: 22, action: () => { G.debug = !G.debug; }});
       const on = i === sel;
       pxRect(g, x, y, w, 22, on ? PAL.paperHi : PAL.cream); pxFrame(g, x, y, w, 22, on ? PAL.red : PAL.paper3);
@@ -458,6 +460,7 @@ const UI = (() => {
       drawText(g, G.debug ? '켬' : '끔', x + w - 30, y + 5, 'body', G.debug ? PAL.white : PAL.ink2, 'center');
       y += 24;
       y = paragraph(g, '그린 선과 인식 결과를 기록한다. 플레이 중 L 키로 기록을 파일로 내보낸다', x + 8, y, w - 16, 'small', PAL.ink3, 11);
+      }
       buttonList(g, [{label: '뒤로', action: back}], W / 2, 280, 120);
     }
   }
