@@ -200,6 +200,7 @@ const UI = (() => {
       W / 2, 272, 'small', PAL.gold, 'center', PAL.ink);
     drawText(g, Input.touch ? '화면 왼쪽을 눌러 이동 · 오른쪽에 손가락으로 그려서 부적 발동' : 'WASD 이동 · 마우스 왼쪽 버튼을 누른 채 그려서 부적 발동', W / 2, 290, 'small', PAL.paperHi, 'center', PAL.ink);
     drawText(g, 'Galmuri by quiple, SIL Open Font License 1.1', W / 2, H - 14, 'small', PAL.paper2, 'center');
+    drawText(g, `v${GAME_VERSION}`, 6, H - 14, 'small', PAL.paper2, 'left');
     if (Game.dev) drawText(g, '개발자 모드', W - 6, H - 14, 'small', PAL.red3, 'right');
   }
 
