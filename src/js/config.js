@@ -154,7 +154,8 @@ const CFG = {
       restAfterBoss: 0,
       hpRamp: t => 1 + t / 240,               // 요괴 체력 배율: 4분마다 +100%
       endlessBossFirst: 90, endlessBossEvery: 100,
-      endlessBosses: [1, 2, 3],               // 돌탈 수문장, 스승의 그림자, 묵귀 중 무작위 (바로 앞 보스와는 다르게)
+      endlessBosses: [1, 2, 3],               // 돌탈 수문장, 스승의 그림자 중 무작위 (바로 앞 보스와는 다르게)
+      mukgwiEvery: 3,                         // 묵귀(3)는 이 번째마다만 나옴 (3, 6, 9번째 보스). 첫 보스로 나오면 너무 힘들어서
       endlessBossHpUp: 0.6,                   // 돌아올 때마다 체력 +60%
       xpMulFresh: 1.5,                        // 혼의 양 배율: 타이틀에서 새로 시작 (Lv 1부터)
       xpMulCarry: 2.5,                        //               엔딩 뒤 이어서 (Lv 25 안팎이라 레벨마다 필요한 혼이 많음)

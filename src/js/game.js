@@ -282,8 +282,11 @@ const Game = {
     }
     if (this.act === ENDLESS) {                      // 무한 모드: 보스가 번갈아 더 강해져서 돌아옴
       if (!this.bossSpawned && t >= this.nextBoss) {
-        const pool = A.endlessBosses.filter(k => k !== this.lastEndlessBoss);   // 무작위, 같은 보스가 연달아 나오지 않게
-        const kind = pick(pool.length ? pool : A.endlessBosses), mul = 1 + A.endlessBossHpUp * this.bossCycle;
+        // 묵귀는 mukgwiEvery 번째마다만, 나머지는 다른 보스 중 무작위 (같은 보스가 연달아 나오지 않게)
+        const mukTurn = A.mukgwiEvery && (this.bossCycle + 1) % A.mukgwiEvery === 0;
+        const others = A.endlessBosses.filter(k => k !== 3);
+        const pool = mukTurn ? [3] : others.filter(k => k !== this.lastEndlessBoss);
+        const kind = pick(pool.length ? pool : others), mul = 1 + A.endlessBossHpUp * this.bossCycle;
         this.lastEndlessBoss = kind;
         this.bossSpawned = true; this.bossCycle++;
         Events.abort();                              // 진행 중인 돌발 사건은 끝냄
