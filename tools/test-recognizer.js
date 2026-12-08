@@ -144,6 +144,9 @@ const HARD = [
   ['사각형: 흔들림 큼', 'square', () => { const w = rr(80, 160); return roughPoly(rect(w, w * rr(0.7, 1)), {wob: 3}); }],
   ['원: 빠르게 (점 듬성)', 'circle', () => { const pts = circleLike({r: rr(40, 90), turns: rr(1.0, 1.08)}); return pts.filter((_, i) => i % 3 === 0); }],
   ['원: 1.3~1.6바퀴', 'circle', () => circleLike({r: rr(40, 90), turns: rr(1.3, 1.6)})],
+  ['사각형: 아주 길쭉 (4~7배)', 'square', () => { const w = rr(180, 300); return roughPoly(rect(w, w / rr(4, 7)), {wob: rr(1, 2.5)}); }],
+  ['사각형: 아주 길쭉 + 덜 닫힘', 'square', () => { const w = rr(180, 300); return roughPoly(rect(w, w / rr(4, 7)), {end: rr(0.9, 0.97)}); }],
+  ['원: 아주 길쭉한 타원 (3~5배)', 'circle', () => { const r = rr(18, 30); return circleLike({rx: r * rr(3, 5), ry: r, turns: rr(0.98, 1.08)}); }],
 ];
 const CASES = [
   ['직선', 'slash', line],

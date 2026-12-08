@@ -143,15 +143,17 @@ const Recognizer = (() => {
 
   // 도형이 가장 꼭 맞는 (회전한) 상자를 얼마나 채우는지: 사각형 ≈ 0.95~1, 원·타원 ≈ 0.785, 삼각형 ≈ 0.5
   // 모서리가 둥글거나 변이 볼록한 손그림 사각형도 높게 나와서, 꼭짓점 수만 볼 때보다 훨씬 안정적이다
-  function boxFill(ring, area) {
-    let best = Infinity;
+  function boxFill(ring, area) { return boxInfo(ring, area).fill; }
+  function boxInfo(ring, area) {
+    let best = Infinity, bw = 0, bh = 0;
     for (let deg = 0; deg < 90; deg += 3) {
       const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (const p of ring) { const x = p.x * c - p.y * s, y = p.x * s + p.y * c; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-      best = Math.min(best, (x1 - x0) * (y1 - y0));
+      const a2 = (x1 - x0) * (y1 - y0);
+      if (a2 < best) { best = a2; bw = x1 - x0; bh = y1 - y0; }
     }
-    return area / (best || 1);
+    return {fill: area / (best || 1), thin: Math.min(bw, bh) / (Math.max(bw, bh) || 1)};
   }
 
   function classifyClosed(loop, o) {
@@ -159,9 +161,12 @@ const Recognizer = (() => {
     const area = polyArea(ring);
     let per = 0; for (let i = 0; i < ring.length; i++) per += dist(ring[i], ring[(i + 1) % ring.length]);
     const round = 4 * Math.PI * area / (per * per || 1);
-    const c = findCorners(ring, 4, o.cornerDeg, 7);
+    const box = boxInfo(ring, area), fill = box.fill;
+    // 아주 길쭉한 도형: 짧은 변의 두 꼭짓점이 하나로 뭉치지 않게 더 촘촘히 보고 찾음
+    const fine = box.thin < 0.4 ? smoothRing(resampleClosed(loop, 160)) : null;
+    const c = fine ? findCorners(fine, 3, o.cornerDeg, 4) : findCorners(ring, 4, o.cornerDeg, 7);
+    if (fine) c.idx = c.idx.map(i => Math.round(i * ring.length / fine.length) % ring.length);
     const corners = c.idx.length;
-    const fill = boxFill(ring, area);
     let name = 'circle';
     if (corners === 3 && round < 0.8) name = 'triangle';
     else if (corners === 4 && round < 0.9) name = 'square';
