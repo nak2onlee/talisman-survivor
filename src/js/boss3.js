@@ -11,6 +11,7 @@ const BossMukgwi = (() => {
   let b = null, arena = null;
   const C = () => CFG.mukgwi;
 
+  const sealsNeeded = () => diffCfg().mukSeals || C().core.seals;   // 난이도: 쉬움은 2번
   function spawn(px, py, hpMul = 1) {          // hpMul: 무한 모드에서 돌아올 때마다 커짐
     const S = C(), {w, h} = CFG.world;
     const ax = clamp(px, 340, w - 340), ay = clamp(py - 20, 220, h - 200);
@@ -38,8 +39,9 @@ const BossMukgwi = (() => {
     if (!arena) return;
     const A = C().arena;
     if (arena.dying) { arena.R += 600 * dt; if (arena.R > 2200) arena = null; return; }
-    const target = !b ? arena.R : b.phase === 1 ? A.min : b.phase === 2 ? A.min : A.p3;
-    const speed = b && b.phase === 1 ? (A.start - A.min) / A.shrink : 60;
+    const D = diffCfg(), amin = A.min + D.mukArenaPlus;
+    const target = !b ? arena.R : b.phase === 1 ? amin : b.phase === 2 ? amin : A.p3 + D.mukArenaPlus;
+    const speed = b && b.phase === 1 ? (A.start - amin) / (A.shrink * D.mukShrink) : 60;   // 난이도: 쉬움은 천천히 좁아짐
     if (b && b.state === 'enter') return;
     arena.R += clamp(target - arena.R, -speed * dt, speed * dt);
     // 먹물 속에 있으면 먹물이 빠지고, 잠시마다 체력이 깎임
@@ -138,7 +140,7 @@ const BossMukgwi = (() => {
     b.phase = 3; b.state = 'core'; b.r = C().core.r; b.volleyT = 2.5; b.coreStun = 1.2; b.phaseT = 0;
     FX.inkScatter(b.x, b.y, 80, true); FX.flash(0.4, PAL.white); FX.shake(8); Sfx.phase();
     breather();
-    Game.banner = {text: '③ 핵 봉인', sub: `드러난 핵을 감싸는 봉인진을 ${C().core.seals}번 그려라`, t: 0, life: 3.2, color: PAL.red3};
+    Game.banner = {text: '③ 핵 봉인', sub: `드러난 핵을 감싸는 봉인진을 ${sealsNeeded()}번 그려라`, t: 0, life: 3.2, color: PAL.red3};
   }
 
   // ---- 피해
@@ -166,8 +168,8 @@ const BossMukgwi = (() => {
     }
     b.sealed++; b.coreStun = K.stun; b.flash = 0.2;
     FX.flash(0.3, PAL.red); FX.shake(6); Sfx.sealStep();
-    FX.text(b.x, b.y - 26, `봉인 ${b.sealed} / ${K.seals}`, PAL.red3, 'big', 1.3, -16);
-    if (b.sealed >= K.seals) die();
+    FX.text(b.x, b.y - 26, `봉인 ${b.sealed} / ${sealsNeeded()}`, PAL.red3, 'big', 1.3, -16);
+    if (b.sealed >= sealsNeeded()) die();
     return true;
   }
   function die() {
@@ -228,7 +230,7 @@ const BossMukgwi = (() => {
     const S = C();
     if (b.phase === 1) drawBossBar(g, '묵귀 · ① 번지는 먹', Math.max(0, b.hp / b.maxHp), PAL.U, PAL.P);
     else if (b.phase === 2) drawBossBar(g, `묵귀 · ② 갈라지는 몸 (덩어리 ${EN.countTag(BOSS_TAG)})`, EN.countTag(BOSS_TAG) / S.chunks, PAL.o, PAL.e);
-    else drawBossBar(g, `묵귀 · ③ 핵 봉인 ${b.sealed} / ${S.core.seals}`, 1 - b.sealed / S.core.seals, PAL.red, PAL.red3);
+    else drawBossBar(g, `묵귀 · ③ 핵 봉인 ${b.sealed} / ${sealsNeeded()}`, 1 - b.sealed / sealsNeeded(), PAL.red, PAL.red3);
   }
 
   return {name: '묵귀', kill: () => b && die(), hitbox, spawn, update, hurt, ropeHit, onSeal, draw, drawOver, drawHud, alive, hittable,

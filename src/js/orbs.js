@@ -12,6 +12,8 @@ const Orbs = (() => {
     if (api.muted) return;
     const mul = (CFG.acts[Game.act] && CFG.acts[Game.act].xpMul) || 1;
     if (mul !== 1) value = Math.max(1, Math.round(value * mul));
+    const dx = diffCfg().xp;                          // 난이도 배율: 소수 부분은 확률로 (1.35 → 1 또는 2, 평균 1.35)
+    if (dx !== 1) { const v = value * dx; value = Math.floor(v) + (Math.random() < v - Math.floor(v) ? 1 : 0); }
     list.push({x: x + rand(-3, 3), y: y + rand(-3, 3), v: value, vx: rand(-20, 20), vy: rand(-30, -10), pull: false, t: 0});
   }
   // 구슬이 너무 많으면 화면 밖 구슬들을 하나로 합침 (성능 유지)

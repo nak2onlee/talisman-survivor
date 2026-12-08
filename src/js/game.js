@@ -59,6 +59,7 @@ const Game = {
   snapshot: null,
   menu: {page: 'main', from: 'play'},
   settings: {sfx: 8, bgm: 4, lenient: false},   // 기본: 효과음 80%, 배경음 40%
+  diff: 'normal',          // 난이도 (DIFFICULTY의 키)
   dev: false, debug: false, god: false, lastRec: null, debugLog: [],
   strokeLayer: null,
   previewT: 0, preview: null,
@@ -92,7 +93,8 @@ const Game = {
     this.abil = {}; for (const a of ABILITIES) this.abil[a.id] = 0;
     this.util = {}; for (const u of UTILITIES) this.util[u.id] = 0;
     this.evo = {};
-    Object.assign(this.player, {hp: CFG.player.hp, maxHp: CFG.player.hp});
+    const hp0 = CFG.player.hp + diffCfg().hpPlus;     // 난이도: 쉬움은 하트 +2
+    Object.assign(this.player, {hp: hp0, maxHp: hp0});
     this.act = 1;
     this.takeSnapshot();
   },
@@ -102,12 +104,13 @@ const Game = {
   },
   // ---------- 저장하고 나가기: 막을 깨면 "다음 막 시작 전" 상태를 브라우저에 저장. 타이틀의 "이어하기"로 그 막부터
   saveRun(next) {
-    Store.set('run', {v: 1, next, level: this.level, xp: this.xp, kills: this.kills, score: this.score, abil: this.abil, util: this.util,
+    Store.set('run', {v: 1, diff: this.diff, next, level: this.level, xp: this.xp, kills: this.kills, score: this.score, abil: this.abil, util: this.util,
       picks: this.picks, evo: this.evo, hp: this.player.hp, maxHp: this.player.maxHp, at: Date.now()});
   },
   get savedRun() { const r = Store.get('run', null); return r && r.v === 1 && ACTS[r.next] ? r : null; },
   continueRun() {
     const r = this.savedRun; if (!r) return;
+    this.diff = r.diff || 'normal';
     this.newRun();
     Object.assign(this, {level: r.level, xp: r.xp, kills: r.kills, score: r.score, abil: Object.assign(this.abil, r.abil),
       util: Object.assign(this.util, r.util), picks: r.picks || [], evo: r.evo || {}});
@@ -143,7 +146,8 @@ const Game = {
     this.stats = {casts: {}, startKills: this.kills};
     this.banner = null; this.lastRec = null;
   },
-  startNewGame() {
+  startNewGame(diff = this.diff) {
+    this.diff = DIFFICULTY[diff] ? diff : 'normal';
     this.newRun();
     const m = this.dev && location.search.match(/[?&]act=(\d)/);            // 테스트용: ?act=2 → 1막을 마친 것처럼 레벨을 올려 2막부터
     if (m && +m[1] > 1 && ACTS[+m[1]]) { this.skipTo(+m[1]); return; }
@@ -173,9 +177,9 @@ const Game = {
     Music.stop();                                    // 다음 막 음악은 소개 화면을 넘길 때부터
   },
   // ---------- 무한 모드. carry: 엔딩 직후 이어서 (레벨·능력 유지), 아니면 타이틀에서 새로 시작
-  startEndless(carry) {
+  startEndless(carry, diff = this.diff) {
     const P = this.player;
-    if (!carry) this.newRun();
+    if (!carry) { this.diff = DIFFICULTY[diff] ? diff : 'normal'; this.newRun(); }
     CFG.acts[ENDLESS].start = carry ? 600 : 0;        // 요괴 체력 계산용 "게임 전체 시간"
     CFG.acts[ENDLESS].xpMul = carry ? CFG.acts[ENDLESS].xpMulCarry : CFG.acts[ENDLESS].xpMulFresh;   // 혼의 양 배율
     this.act = ENDLESS;
@@ -243,7 +247,8 @@ const Game = {
   updateSpawns(dt) {
     if (this.bossDefeated) return;
     const A = this.actCfg(), t = this.t, act = ACTS[this.act];
-    this.spawnAcc += A.jabgwiRate(t) * (this.bossSpawned ? A.bossSpawnMul : 1) * dt;
+    const D = diffCfg();
+    this.spawnAcc += A.jabgwiRate(t) * (this.bossSpawned ? A.bossSpawnMul : 1) * D.spawn * dt;   // 난이도: 나오는 양
     if (!(this.spawnAcc < 50)) this.spawnAcc = 50;        // 안전장치: 시간이 크게 건너뛰어도 한 번에 너무 많이 만들지 않음 (무한 반복 방지)
     while (this.spawnAcc >= 1) { this.spawnAcc -= 1; const p = this.offscreenPos(); this.spawnEnemy(ETYPE.JABGWI, p.x, p.y); }
     if (!this.bossSpawned && t >= this.nextGiant) {
@@ -252,9 +257,9 @@ const Game = {
     }
     // 2막: 떼거리 요괴는 한 덩어리로 몰려옴 → 뇌부 한 획으로 쓸어버릴 기회
     if (this.bossSpawned && this.act >= 3) return;   // 묵귀전: 보스가 직접 부르는 요괴와 잡귀만
-    const mul = this.bossSpawned ? 2.2 : 1;           // 보스전 동안은 뜸하게
+    const mul = (this.bossSpawned ? 2.2 : 1) / D.spawn;   // 보스전 동안은 뜸하게, 쉬움은 더 뜸하게
     if (t >= this.nextSwarm) {
-      const p = this.offscreenPos(30), n = A.swarmSize(t);
+      const p = this.offscreenPos(30), n = Math.max(3, Math.round(A.swarmSize(t) * D.spawn));
       for (let k = 0; k < n; k++) this.spawnEnemy(ETYPE.SWARM, p.x + rand(-14, 14), p.y + rand(-14, 14));
       this.nextSwarm = t + A.swarmEvery(t) * mul;
     }
@@ -273,7 +278,7 @@ const Game = {
     // 잡귀 무리가 둥글게 둘러쌈 → 금줄로 세우고 베거나(1막), 봉인진으로 한꺼번에 태울(2막) 기회
     if (this.ringsDone < A.rings.length && t >= A.rings[this.ringsDone]) {
       this.ringsDone++;
-      const n = A.ringCount(t), R = 175, P = this.player;
+      const n = Math.round(A.ringCount(t) * D.spawn), R = 175, P = this.player;
       for (let k = 0; k < n; k++) {
         const a = k / n * TAU;
         this.spawnEnemy(ETYPE.JABGWI, P.x + Math.cos(a) * R * 1.2, P.y + Math.sin(a) * R * 0.8);
@@ -290,7 +295,7 @@ const Game = {
         this.lastEndlessBoss = kind;
         this.bossSpawned = true; this.bossCycle++;
         Events.abort();                              // 진행 중인 돌발 사건은 끝냄
-        Boss.spawn(kind, this.player.x, this.player.y, mul);
+        Boss.spawn(kind, this.player.x, this.player.y, mul * D.bossHp);
         Music.request(this.musicKey(true), true, 0.5);   // 보스 음악: 지금 음악을 0.5초 줄이고 처음부터
         this.banner = {text: `${Boss.name} 귀환`, sub: `체력 ×${mul.toFixed(1)} · ${this.bossCycle}번째 보스`, t: 0, life: 3, color: PAL.P};
       }
@@ -299,7 +304,7 @@ const Game = {
     if (!this.bossSpawned && t >= A.bossAt) {
       this.bossSpawned = true;
       Events.abort();
-      Boss.spawn(this.act, this.player.x, this.player.y);
+      Boss.spawn(this.act, this.player.x, this.player.y, D.bossHp);
       Music.request(this.musicKey(true), true, 0.5);   // 보스 음악: 막 음악을 0.5초 줄이고 처음부터
       this.banner = {text: act.boss[0], sub: act.boss[1], t: 0, life: 3.2, color: this.act >= 2 ? PAL.P : PAL.red3};
     }
@@ -328,7 +333,7 @@ const Game = {
   hurtPlayer() {
     const P = this.player;
     if (P.inv > 0 || this.god || this.state !== 'play') return;
-    P.hp--; P.inv = CFG.player.invuln;
+    P.hp--; P.inv = CFG.player.invuln * diffCfg().invul;
     Sfx.hurt(); FX.shake(6); FX.flash(0.25, PAL.red);
     FX.burst(P.x, P.y - heroMid(), 12, [PAL.red, PAL.red3, PAL.white], 70, 0.5);
     for (let i = 0; i < EN.n; i++) {                 // 주변 요괴를 밀어내 숨 돌릴 틈
@@ -348,7 +353,7 @@ const Game = {
   // 판이 끝났을 때 기록 저장 → 새 기록 표시용 결과
   submitRecords(cleared) {
     const endless = this.act === ENDLESS;
-    const newRec = Records.submit({score: this.score, kills: this.kills, act: this.act, globalT: this.globalT(), cleared, endless, endlessT: this.t});
+    const newRec = Records.submit({diff: this.diff, score: this.score, kills: this.kills, act: this.act, globalT: this.globalT(), cleared, endless, endlessT: this.t});
     return {newRec, endless, cleared};
   },
 

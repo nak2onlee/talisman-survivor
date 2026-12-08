@@ -114,6 +114,7 @@ const UI = (() => {
     EVOLUTIONS.filter(e => G.evo[e.id]).forEach((e, k) => g.drawImage(abilIcon(e.icon), 6 + k * 12, 30));
     // 시간, 처치 수
     drawText(g, G.act === ENDLESS ? `무한 ${fmtTime(G.t)}` : fmtTime(G.globalT()), W / 2, 7, 'body', PAL.cream, 'center', PAL.ink);
+    if (G.diff === 'easy') drawText(g, '쉬움', W / 2, 22, 'small', PAL.soul, 'center', PAL.ink);
     drawText(g, `처치 ${G.kills}`, W - 6, 7, 'small', PAL.cream, 'right', PAL.ink);
     if (G.god) drawText(g, '무적', W - 6, 19, 'small', PAL.gold, 'right', PAL.ink);
     Boss.drawHud(g);
@@ -188,8 +189,8 @@ const UI = (() => {
     const open = Records.endlessUnlocked;
     // 두 줄: 왼쪽 (시작하기, 무한 모드, 그리기 연습), 오른쪽 (기록, 진화 도감, 설정)
     const cols = [
-      [{label: '시작하기', action: () => Game.startNewGame()},
-       {label: open ? '무한 모드' : '무한 모드 (엔딩 후)', disabled: !open, action: () => Game.startEndless(false)},
+      [{label: '시작하기', action: () => { Game.menu = {page: 'diff', from: 'title', target: 'story'}; Game.state = 'pause'; resetSel(); }},
+       {label: open ? '무한 모드' : '무한 모드 (엔딩 후)', disabled: !open, action: () => { Game.menu = {page: 'diff', from: 'title', target: 'endless'}; Game.state = 'pause'; resetSel(); }},
        {label: '그리기 연습', action: () => Game.startPractice()}],
       [{label: '기록', action: page('records')}, {label: '도감', action: page('codex')}, {label: '설정', action: page('settings')}]];
     const saved = Game.savedRun;                                   // 저장한 진행이 있으면 위에 "이어하기" (첫 번째로 선택됨)
@@ -418,12 +419,32 @@ const UI = (() => {
         y += 42;
       }
       buttonList(g, [{label: '뒤로', action: back}], W / 2, 300, 120);
+    } else if (page === 'diff') {                                    // 난이도 고르기 (시작하기·무한 모드)
+      panel(g, W / 2 - 200, 40, 400, 270);
+      drawText(g, G.menu.target === 'endless' ? '무한 모드 · 난이도' : '난이도', W / 2, 52, 'big', PAL.ink, 'center');
+      const go = d => () => { if (G.menu.target === 'endless') G.startEndless(false, d); else G.startNewGame(d); };
+      const opts = [
+        ['easy', '쉬움', '처음 하거나 편하게 이야기를 보고 싶다면', ['체력 하트 +2, 맞은 뒤 무적 시간이 길다', '요괴가 적게, 느리게 나오고 체력이 낮다 (혼은 더 많이)', '보스 체력 70%, 약초가 자주 떨어진다', '묵귀: 먹물 원이 천천히 좁아지고 핵 봉인 2번']],
+        ['normal', '보통', '원래 난이도', ['기획한 그대로의 난이도']],
+      ];
+      let y = 82;
+      opts.forEach(([id, name, sub, lines]) => {
+        const h = id === 'easy' ? 92 : 50;
+        const i = addButton({x: W / 2 - 180, y, w: 360, h, label: name, action: go(id)});
+        const on = i === sel;
+        pxRect(g, W / 2 - 180, y, 360, h, on ? PAL.paperHi : PAL.cream); pxFrame(g, W / 2 - 180, y, 360, h, on ? PAL.red : PAL.ink);
+        drawText(g, name, W / 2 - 168, y + 6, 'bold', on ? PAL.red : PAL.ink);
+        drawText(g, sub, W / 2 + 168, y + 8, 'small', PAL.ink3, 'right');
+        lines.forEach((l, k) => drawText(g, '· ' + l, W / 2 - 168, y + 26 + k * 15, 'small', PAL.ink2));
+        y += h + 8;
+      });
+      buttonList(g, [{label: '뒤로', action: back}], W / 2, 280, 120);
     } else if (page === 'records') {
       panel(g, W / 2 - 170, 50, 340, 250);
       drawText(g, '기록', W / 2, 62, 'big', PAL.ink, 'center');
       const R = Records.data;
       const rows = [['최고 점수', `${R.bestScore}`], ['최다 처치 수', `${R.mostKills}`], ['최고 도달', Records.reachText()],
-        ['무한 모드 최장 생존', Records.endlessUnlocked ? fmtTime(R.endlessBest) : '엔딩을 보면 열림'], ['엔딩을 본 횟수', `${R.clears}`], ['플레이한 판', `${R.runs}`]];
+        ['무한 모드 최장 생존', Records.endlessUnlocked ? fmtTime(R.endlessBest) : '엔딩을 보면 열림'], ['엔딩을 본 횟수', R.clearsEasy ? `${R.clears} (쉬움 ${R.clearsEasy})` : `${R.clears}`], ['플레이한 판', `${R.runs}`]];
       let y = 92;
       for (const [k, v] of rows) {
         drawText(g, k, W / 2 - 140, y, 'body', PAL.ink2); drawText(g, v, W / 2 + 140, y, 'body', PAL.ink, 'right');

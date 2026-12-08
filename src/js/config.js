@@ -4,9 +4,27 @@
    플레이 테스트하며 조정할 값은 전부 여기에 모아 둔다.
    거리 단위는 게임 화면 픽셀(640×360 기준), 시간 단위는 초.
    ========================================================================= */
-const GAME_VERSION = '1.0.4';      // 게임 버전: 바뀔 때마다 올림 (타이틀 왼쪽 아래에 표시)
+const GAME_VERSION = '1.1.0';      // 게임 버전: 바뀔 때마다 올림 (타이틀 왼쪽 아래에 표시)
 const W = 640, H = 360;            // 게임 화면 해상도
 const STEP = 1 / 60;               // 고정 업데이트 간격
+// 난이도: "시작하기"·"무한 모드"를 누르면 고름. 보통은 모두 1(그대로)
+const DIFFICULTY = {
+  normal: {name: '보통', hpPlus: 0, invul: 1, enemyHp: 1, bossHp: 1, herb: 1, smallSpeed: 1, spawn: 1, xp: 1, mukShrink: 1, mukArenaPlus: 0, mukSeals: 0},
+  easy: {name: '쉬움',
+    hpPlus: 2,           // 체력 하트 +2
+    invul: 1.5,          // 맞은 뒤 무적 시간 1.5배
+    enemyHp: 0.7,        // 요괴 체력 70%
+    bossHp: 0.7,         // 보스 체력 70%
+    herb: 1.7,           // 약초 떨어뜨릴 확률 1.7배
+    smallSpeed: 0.85,    // 작은 요괴(잡귀·떼거리·돌진·먹물) 속도 85%
+    spawn: 0.75,         // 요괴가 나오는 양 75%
+    xp: 1.35,            // 혼의 양 1.35배 (요괴가 적게 나오는 만큼)
+    mukShrink: 1.6,      // 묵귀의 먹물 원이 1.6배 천천히 좁아짐
+    mukArenaPlus: 45,    //   가장 좁을 때도 이만큼 넓게
+    mukSeals: 2,         //   핵 봉인 2번
+  },
+};
+const diffCfg = () => DIFFICULTY[(typeof Game !== 'undefined' && Game.diff) || 'normal'] || DIFFICULTY.normal;
 
 const CFG = {
   world: {w: 1920, h: 1080},       // 맵 크기 (화면 3×3장, 막마다 같음)

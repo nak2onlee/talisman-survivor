@@ -13,14 +13,14 @@ const Records = (() => {
   const save = () => Store.set('records', r);
 
   /** 한 판이 끝났을 때 기록 반영. 반환: 새로 세운 기록 {score, kills, reach, endless} */
-  function submit({score, kills, act, globalT, cleared = false, endless = false, endlessT = 0}) {
+  function submit({score, kills, act, globalT, cleared = false, endless = false, endlessT = 0, diff = 'normal'}) {
     const nw = {};
     if (score > r.bestScore) { r.bestScore = score; nw.score = true; }
     if (kills > r.mostKills) { r.mostKills = kills; nw.kills = true; }
     if (!endless) {
       const reach = cleared ? 99999 : globalT;           // 엔딩을 본 판이 가장 멀리 간 판
       if (reach > r.bestReach) { r.bestReach = reach; r.bestReachAct = act; r.bestCleared = cleared; nw.reach = true; }
-      if (cleared) r.clears++;
+      if (cleared) { r.clears++; if (diff === 'easy') r.clearsEasy = (r.clearsEasy || 0) + 1; }
     } else if (endlessT > r.endlessBest) { r.endlessBest = endlessT; nw.endless = true; }
     r.runs++;
     save();

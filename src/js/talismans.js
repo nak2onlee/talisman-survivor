@@ -82,14 +82,14 @@ const Talismans = (() => {
       const elite = EN.elite[i], x = EN.x[i], y = EN.y[i];
       if (elite) {                                  // 정예: 큰 혼 + 약초
         Orbs.drop(x, y, CFG.elite.xp);
-        if (Math.random() < CFG.elite.healChance) HealItems.drop(x, y);
+        if (Math.random() < CFG.elite.healChance * diffCfg().herb) HealItems.drop(x, y);
         FX.text(x, y - 22, `정예 ${AFFIX_INFO[elite].name} 퇴치!`, AFFIX_INFO[elite].color, 'bold', 1.2, -18);
         FX.burst(x, y, 24, [AFFIX_INFO[elite].color, PAL.white, PAL.gold], 90, 0.6); FX.shake(4);
         Game.score += 300;
         if (elite === AFFIX.SPLIT && src !== 'seal') splitInto(i);
       } else Orbs.drop(x, y, xp);
       if (EN.type[i] === ETYPE.GOBLIN) Events.dropTreasure(x, y);
-      if (giant && !elite && Math.random() < CFG.heal.giantChance) HealItems.drop(x, y);
+      if (giant && !elite && Math.random() < CFG.heal.giantChance * diffCfg().herb) HealItems.drop(x, y);
       SoulBell.tryDrop(x, y, giant || !!elite);   // 무한 모드: 가끔 혼부름 방울
       if (EN.tag[i]) Events.onGone(EN.tag[i], i, true);
       if (Game.abil.splash && splashQ.length < 120) splashQ.push({x, y});

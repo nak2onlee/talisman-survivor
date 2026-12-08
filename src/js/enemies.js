@@ -56,11 +56,13 @@ const EN = (() => {
     const c = cfgOf(type);
     const i = A.n++;
     const min = t / 60;
-    const hp = Math.floor(c.hp + (c.hpPerMin || 0) * min);
+    const D = diffCfg();
+    const hp = Math.max(1, Math.floor((c.hp + (c.hpPerMin || 0) * min) * D.enemyHp));   // 난이도: 요괴 체력
     A.x[i] = x; A.y[i] = y; A.vx[i] = 0; A.vy[i] = 0;
     A.hp[i] = A.maxHp[i] = hp;
     A.r[i] = c.r;
-    A.sp[i] = (c.speed + (c.speedPerMin || 0) * min) * rand(0.85, 1.15);
+    A.sp[i] = (c.speed + (c.speedPerMin || 0) * min) * rand(0.85, 1.15)
+      * (type === ETYPE.JABGWI || type === ETYPE.SWARM || type === ETYPE.CHARGER || type === ETYPE.SPITTER ? D.smallSpeed : 1);   // 난이도: 작은 요괴 속도
     A.flash[i] = 0; A.bind[i] = 0; A.freeze[i] = 0; A.shock[i] = 0; A.guardCd[i] = 0; A.burnCd[i] = 0; A.burnN[i] = 0; A.ph[i] = Math.random() * 10; A.dmgT[i] = 0;
     A.st[i] = CH.APPROACH; A.dirX[i] = 0; A.dirY[i] = 0;
     A.stT[i] = type === ETYPE.SPITTER ? rand(1, c.fireEvery) : rand(0.5, 1.5);
