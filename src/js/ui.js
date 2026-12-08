@@ -315,7 +315,8 @@ const UI = (() => {
         if (e) drawText(g, `★ +${abilName(e.needs.find(n => n !== d.id))} → ${e.name}`, x + cw / 2, yy + ch - 38, 'small', PAL.red, 'center');
       }
       // 레벨 점 (최대 5)
-      if (c.kind === 'abil') { const mx = abilMax(d); for (let k = 0; k < mx; k++) pxRect(g, x + cw / 2 - mx * 4.5 + 1 + k * 9, yy + ch - 22, 6, 6, k < lvNext ? (k === lvNext - 1 ? PAL.red : PAL.ink2) : PAL.paper3); }
+      if (c.kind === 'abil' && !isFinite(abilMax(d))) drawText(g, `Lv ${lvNext}`, x + cw / 2, yy + ch - 26, 'small', PAL.red, 'center');   // 레벨 제한 없는 능력
+      else if (c.kind === 'abil') { const mx = abilMax(d); for (let k = 0; k < mx; k++) pxRect(g, x + cw / 2 - mx * 4.5 + 1 + k * 9, yy + ch - 22, 6, 6, k < lvNext ? (k === lvNext - 1 ? PAL.red : PAL.ink2) : PAL.paper3); }
       drawText(g, `[${i + 1}]`, x + cw - 8, yy + ch - 16, 'small', PAL.ink3, 'right');
     });
     drawText(g, '1·2·3 키 또는 클릭으로 선택 · ESC 메뉴', W / 2, 286, 'small', PAL.cream, 'center', PAL.ink);
@@ -331,11 +332,12 @@ const UI = (() => {
     drawText(g, `Lv ${G.level}`, x + w - 10, y + 16, 'small', PAL.ink3, 'right');
     const rows = [];
     for (const e of EVOLUTIONS) if (G.evo[e.id]) rows.push({icon: e.icon, name: e.name, lv: '진화', frame: PAL.gold, fill: PAL.ink, color: PAL.gold});
-    for (const a of ABILITIES) if (G.abil[a.id] > 0 && !a.variant) rows.push({icon: a.icon, name: a.name, lv: `${G.abil[a.id]}/${abilMax(a)}`, max: G.abil[a.id] >= abilMax(a)});
+    const lvTxt = a => isFinite(abilMax(a)) ? `${G.abil[a.id]}/${abilMax(a)}` : `Lv ${G.abil[a.id]}`;
+    for (const a of ABILITIES) if (G.abil[a.id] > 0 && !a.variant) rows.push({icon: a.icon, name: a.name, lv: lvTxt(a), max: G.abil[a.id] >= abilMax(a)});
     for (const a of ABILITIES) if (G.abil[a.id] > 0 && a.variant) rows.push({icon: a.icon, name: a.name, lv: `${G.abil[a.id]}/${abilMax(a)}`, max: G.abil[a.id] >= abilMax(a), frame: PAL.U});
     let ty = y + 38;
     if (!rows.length) drawText(g, '아직 고른 능력이 없다', x + w / 2, ty + 20, 'body', PAL.ink3, 'center');
-    const colW = (w - 24) / 2, rowH = 19, perCol = Math.max(1, Math.floor((h - 76) / rowH));
+    const colW = (w - 24) / 2, rowH = 18, perCol = Math.max(1, Math.floor((h - 76) / rowH));
     rows.slice(0, perCol * 2).forEach((r, k) => {
       const cx = Math.round(x + 10 + Math.floor(k / perCol) * (colW + 4)), cy = ty + (k % perCol) * rowH;
       const img = abilIcon(r.icon);
@@ -481,7 +483,7 @@ const UI = (() => {
       codexTabs(g, 'abil');
       const list = ABILITIES, found = list.filter(a => Records.abilCodex[a.id]).length;
       drawText(g, `발견 ${found} / ${list.length} · 레벨업에서 한 번이라도 고른 능력이 기록된다`, W / 2, 52, 'small', PAL.ink2, 'center');
-      const colW = 236, rowH = 25, perCol = Math.ceil(list.length / 2);
+      const colW = 236, rowH = 23, perCol = Math.ceil(list.length / 2);
       let selDef = null;
       list.forEach((a, k) => {
         const x = W / 2 - 240 + Math.floor(k / perCol) * (colW + 8), y = 66 + (k % perCol) * rowH;
@@ -494,7 +496,7 @@ const UI = (() => {
         g.drawImage(img, x + 12 - (img.width >> 1), y + 11 - (img.height >> 1));
         drawText(g, got ? a.name : '???', x + 28, y + 5, 'body', got ? PAL.ink : PAL.ink3);
         const where = a.needs ? `${TALISMAN[a.needs].name} 해금 뒤` : '1막부터';
-        drawText(g, got ? `최고 Lv ${lv}/${abilMax(a)}` : where, x + colW - 6, y + 6, 'small', got ? (lv >= abilMax(a) ? PAL.red : PAL.ink2) : PAL.ink3, 'right');
+        drawText(g, got ? (isFinite(abilMax(a)) ? `최고 Lv ${lv}/${abilMax(a)}` : `최고 Lv ${lv}`) : where, x + colW - 6, y + 6, 'small', got ? (lv >= abilMax(a) ? PAL.red : PAL.ink2) : PAL.ink3, 'right');
       });
       // 고른 칸의 설명 (키보드·마우스로 고르면 바뀜)
       const by = 66 + perCol * rowH + 2;

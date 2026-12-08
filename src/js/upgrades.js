@@ -9,6 +9,8 @@ const ABILITIES = [
     desc: lv => `먹물 최대량 +${ABIL.inkpot.max[lv] - ABIL.inkpot.max[lv - 1]}`},
   {id: 'inkflow', name: '먹 샘', icon: 'spring', needs: null,
     desc: lv => `먹물이 다시 차는 속도 +${Math.round(ABIL.inkflow.regen[lv] * 100)}% (그리지 않을 때)`},
+  {id: 'soulgain', name: '혼 거두기', icon: 'soulUp', needs: null, max: Infinity,   // 레벨 제한 없음 (5레벨 뒤로는 유틸리티와 함께 나옴)
+    desc: lv => `혼 구슬로 얻는 경험치 +${Math.round(ABIL.soulgain.per * lv * 100)}%` + (lv > SOULGAIN_SOFT ? ' (레벨 제한 없음)' : '')},
   {id: 'thick', name: '굵은 붓', icon: 'brush', needs: null,
     desc: () => '선의 공격 판정이 넓어지고 먹선이 굵어진다'},
   {id: 'linger', name: '잔먹', icon: 'wash', needs: null,
@@ -51,6 +53,7 @@ const UTILITIES = [
   {id: 'heal', name: '체력 회복', icon: 'heart', desc: () => '최대 체력의 절반을 즉시 회복', cap: Infinity},
 ];
 const ABIL_MAX = 5;
+const SOULGAIN_SOFT = 5;          // 혼 거두기: 이 레벨까지는 일반 능력처럼, 그 뒤로는 유틸리티와 함께 나옴
 const abilMax = a => a.max || ABIL_MAX;
 
 /* 진화: needs[0] 주 능력이 최대 레벨, needs[1] 짝 능력이 EVO_RULE.partnerLv 이상이면 레벨업 때 진화 카드가 나온다 */
@@ -98,11 +101,13 @@ const Upgrades = {
   // 모자라면 유틸리티로 채움
   roll(G, unlocked) {
     const out = this.readyEvos(G).slice(0, 1).map(e => ({kind: 'evo', def: e}));
-    const can = ABILITIES.filter(a => (!a.needs || unlocked.includes(a.needs)) && G.abil[a.id] < abilMax(a));
+    const can = ABILITIES.filter(a => (!a.needs || unlocked.includes(a.needs)) && G.abil[a.id] < abilMax(a)
+      && !(a.id === 'soulgain' && G.abil.soulgain >= SOULGAIN_SOFT));      // 5레벨 넘은 혼 거두기는 다른 능력을 밀어내지 않게 아래 유틸리티 쪽에서
     for (const a of weightedPick(can, a => cardWeight(G, a), 3 - out.length)) out.push({kind: 'abil', def: a});
     if (out.length < 3) {
-      const utils = shuffle(UTILITIES.filter(u => G.util[u.id] < u.cap && (u.id !== 'heal' || G.player.hp < G.player.maxHp)));
-      for (const u of utils) { if (out.length >= 3) break; out.push({kind: 'util', def: u}); }
+      const utils = UTILITIES.filter(u => G.util[u.id] < u.cap && (u.id !== 'heal' || G.player.hp < G.player.maxHp)).map(u => ({kind: 'util', def: u}));
+      if (G.abil.soulgain >= SOULGAIN_SOFT) utils.push({kind: 'abil', def: ABILITIES.find(a => a.id === 'soulgain')});   // 유틸리티와 함께 계속 나옴
+      for (const c of shuffle(utils)) { if (out.length >= 3) break; out.push(c); }
     }
     return out;
   },
@@ -126,6 +131,7 @@ const Upgrades = {
 
 /* 능력 아이콘 (카드에 표시). ICON에 없는 것은 여기서 코드로 그림 */
 const ABIL_ICON_ROWS = {
+  soulUp: ['...KKK...', '..KTTTK..', '.KTTWTTK.', '.KTWWWTK.', 'KTTTWTTTK', '.KTTWTTK.', '.KTTWTTK.', '..KTTTK..', '...KKK...'],
   spring: ['....K....', '...KTK...', '...KTK...', '..KTWTK..', '.KTWWWTK.', '.KTTWTTK.', '.KTTWTTK.', '..KTTTK..', '...KKK...'],
   drop: ['....K....', '...KIK...', '...KIK...', '..KIIIK..', '.KIWIIIK.', '.KIWIIIK.', '.KIIIIIK.', '..KIIIK..', '...KKK...'],
   brush: ['.......KK', '......KBK', '.....KBK.', '....KBK..', '...KBK...', '..KKK....', '.KIIK....', 'KIIK.....', 'KK.......'],

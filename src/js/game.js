@@ -636,7 +636,8 @@ const Game = {
     Talismans.update(wdt);
     Talismans.updateGuard(wdt, this.time);
     const range = this.bossDefeated ? 9999 : CFG.orb.pickup + ABIL.magnet.range[this.abil.magnet];
-    Orbs.update(wdt, P, range, v => this.gainXp(v));
+    const soulMul = 1 + ABIL.soulgain.per * (this.abil.soulgain || 0);   // 혼 거두기
+    Orbs.update(wdt, P, range, v => this.gainXp(v * soulMul, v));
     HealItems.update(wdt, P);
     SoulBell.update(wdt, P);
     EN.compact();
