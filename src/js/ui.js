@@ -190,7 +190,7 @@ const UI = (() => {
     // 두 줄: 왼쪽 (시작하기, 무한 모드, 그리기 연습), 오른쪽 (기록, 진화 도감, 설정)
     const cols = [
       [{label: '시작하기', action: () => { Game.menu = {page: 'diff', from: 'title', target: 'story'}; Game.state = 'pause'; resetSel(); }},
-       {label: open ? '무한 모드' : '무한 모드 (엔딩 후)', disabled: !open, action: () => { Game.menu = {page: 'diff', from: 'title', target: 'endless'}; Game.state = 'pause'; resetSel(); }},
+       {label: open ? '무한 모드' : '무한 모드 (엔딩 후)', disabled: !open, action: () => Game.startEndless(false)},   // 무한 모드는 늘 보통
        {label: '그리기 연습', action: () => Game.startPractice()}],
       [{label: '기록', action: page('records')}, {label: '도감', action: page('codex')}, {label: '설정', action: page('settings')}]];
     const saved = Game.savedRun;                                   // 저장한 진행이 있으면 위에 "이어하기" (첫 번째로 선택됨)
@@ -421,8 +421,8 @@ const UI = (() => {
       buttonList(g, [{label: '뒤로', action: back}], W / 2, 300, 120);
     } else if (page === 'diff') {                                    // 난이도 고르기 (시작하기·무한 모드)
       panel(g, W / 2 - 200, 40, 400, 270);
-      drawText(g, G.menu.target === 'endless' ? '무한 모드 · 난이도' : '난이도', W / 2, 52, 'big', PAL.ink, 'center');
-      const go = d => () => { if (G.menu.target === 'endless') G.startEndless(false, d); else G.startNewGame(d); };
+      drawText(g, '난이도', W / 2, 52, 'big', PAL.ink, 'center');
+      const go = d => () => G.startNewGame(d);
       const opts = [
         ['easy', '쉬움', '처음 하거나 편하게 이야기를 보고 싶다면', ['체력 하트 +2, 맞은 뒤 무적 시간이 길다', '요괴가 적게, 느리게 나오고 체력이 낮다 (혼은 더 많이)', '보스 체력 70%, 약초가 자주 떨어진다', '묵귀: 먹물 원이 천천히 좁아지고 핵 봉인 2번']],
         ['normal', '보통', '원래 난이도', ['기획한 그대로의 난이도']],

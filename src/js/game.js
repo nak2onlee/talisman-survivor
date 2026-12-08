@@ -177,9 +177,12 @@ const Game = {
     Music.stop();                                    // 다음 막 음악은 소개 화면을 넘길 때부터
   },
   // ---------- 무한 모드. carry: 엔딩 직후 이어서 (레벨·능력 유지), 아니면 타이틀에서 새로 시작
-  startEndless(carry, diff = this.diff) {
+  startEndless(carry) {
     const P = this.player;
-    if (!carry) { this.diff = DIFFICULTY[diff] ? diff : 'normal'; this.newRun(); }
+    // 무한 모드는 늘 보통 난이도. 쉬움으로 엔딩을 보고 이어서 하면 쉬움에서 받은 하트는 뺌
+    if (carry && this.diff !== 'normal') { const plus = diffCfg().hpPlus; P.maxHp = Math.max(1, P.maxHp - plus); P.hp = Math.min(P.hp, P.maxHp); }
+    this.diff = 'normal';
+    if (!carry) this.newRun();
     CFG.acts[ENDLESS].start = carry ? 600 : 0;        // 요괴 체력 계산용 "게임 전체 시간"
     CFG.acts[ENDLESS].xpMul = carry ? CFG.acts[ENDLESS].xpMulCarry : CFG.acts[ENDLESS].xpMulFresh;   // 혼의 양 배율
     this.act = ENDLESS;

@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <!--
-그리기 서바이버 — 빌드 2026-12-08T03:35:10.328Z
+그리기 서바이버 — 빌드 2026-12-08T03:38:36.541Z
 
 이 파일에 들어 있는 갈무리(Galmuri) 폰트의 라이선스:
 Galmuri by quiple (Lee Minseo), SIL Open Font License 1.1
@@ -144,7 +144,7 @@ body {
    플레이 테스트하며 조정할 값은 전부 여기에 모아 둔다.
    거리 단위는 게임 화면 픽셀(640×360 기준), 시간 단위는 초.
    ========================================================================= */
-const GAME_VERSION = '1.1.0';      // 게임 버전: 바뀔 때마다 올림 (타이틀 왼쪽 아래에 표시)
+const GAME_VERSION = '1.1.1';      // 게임 버전: 바뀔 때마다 올림 (타이틀 왼쪽 아래에 표시)
 const W = 640, H = 360;            // 게임 화면 해상도
 const STEP = 1 / 60;               // 고정 업데이트 간격
 // 난이도: "시작하기"·"무한 모드"를 누르면 고름. 보통은 모두 1(그대로)
@@ -5623,7 +5623,7 @@ const UI = (() => {
     // 두 줄: 왼쪽 (시작하기, 무한 모드, 그리기 연습), 오른쪽 (기록, 진화 도감, 설정)
     const cols = [
       [{label: '시작하기', action: () => { Game.menu = {page: 'diff', from: 'title', target: 'story'}; Game.state = 'pause'; resetSel(); }},
-       {label: open ? '무한 모드' : '무한 모드 (엔딩 후)', disabled: !open, action: () => { Game.menu = {page: 'diff', from: 'title', target: 'endless'}; Game.state = 'pause'; resetSel(); }},
+       {label: open ? '무한 모드' : '무한 모드 (엔딩 후)', disabled: !open, action: () => Game.startEndless(false)},   // 무한 모드는 늘 보통
        {label: '그리기 연습', action: () => Game.startPractice()}],
       [{label: '기록', action: page('records')}, {label: '도감', action: page('codex')}, {label: '설정', action: page('settings')}]];
     const saved = Game.savedRun;                                   // 저장한 진행이 있으면 위에 "이어하기" (첫 번째로 선택됨)
@@ -5854,8 +5854,8 @@ const UI = (() => {
       buttonList(g, [{label: '뒤로', action: back}], W / 2, 300, 120);
     } else if (page === 'diff') {                                    // 난이도 고르기 (시작하기·무한 모드)
       panel(g, W / 2 - 200, 40, 400, 270);
-      drawText(g, G.menu.target === 'endless' ? '무한 모드 · 난이도' : '난이도', W / 2, 52, 'big', PAL.ink, 'center');
-      const go = d => () => { if (G.menu.target === 'endless') G.startEndless(false, d); else G.startNewGame(d); };
+      drawText(g, '난이도', W / 2, 52, 'big', PAL.ink, 'center');
+      const go = d => () => G.startNewGame(d);
       const opts = [
         ['easy', '쉬움', '처음 하거나 편하게 이야기를 보고 싶다면', ['체력 하트 +2, 맞은 뒤 무적 시간이 길다', '요괴가 적게, 느리게 나오고 체력이 낮다 (혼은 더 많이)', '보스 체력 70%, 약초가 자주 떨어진다', '묵귀: 먹물 원이 천천히 좁아지고 핵 봉인 2번']],
         ['normal', '보통', '원래 난이도', ['기획한 그대로의 난이도']],
@@ -6425,9 +6425,12 @@ const Game = {
     Music.stop();                                    // 다음 막 음악은 소개 화면을 넘길 때부터
   },
   // ---------- 무한 모드. carry: 엔딩 직후 이어서 (레벨·능력 유지), 아니면 타이틀에서 새로 시작
-  startEndless(carry, diff = this.diff) {
+  startEndless(carry) {
     const P = this.player;
-    if (!carry) { this.diff = DIFFICULTY[diff] ? diff : 'normal'; this.newRun(); }
+    // 무한 모드는 늘 보통 난이도. 쉬움으로 엔딩을 보고 이어서 하면 쉬움에서 받은 하트는 뺌
+    if (carry && this.diff !== 'normal') { const plus = diffCfg().hpPlus; P.maxHp = Math.max(1, P.maxHp - plus); P.hp = Math.min(P.hp, P.maxHp); }
+    this.diff = 'normal';
+    if (!carry) this.newRun();
     CFG.acts[ENDLESS].start = carry ? 600 : 0;        // 요괴 체력 계산용 "게임 전체 시간"
     CFG.acts[ENDLESS].xpMul = carry ? CFG.acts[ENDLESS].xpMulCarry : CFG.acts[ENDLESS].xpMulFresh;   // 혼의 양 배율
     this.act = ENDLESS;
