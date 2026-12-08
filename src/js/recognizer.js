@@ -19,7 +19,7 @@ const Recognizer = (() => {
   const DEFAULTS = {
     minLen: 20, loopMinLen: 75, loopMinArea: 625,
     closeGap: 22, closeGapRatio: 0.12, closeTurnDeg: 270, headRatio: 0.35,
-    cornerDeg: 60, straight: 0.85, zigzagTurns: 3, zigzagDeg: 80, nearCloseRatio: 0.22, nearCloseTurnDeg: 215, triFill: 0.66,
+    cornerDeg: 60, straight: 0.85, zigzagTurns: 3, zigzagDeg: 80, nearCloseRatio: 0.22, nearCloseTurnDeg: 215, triFill: 0.66, triMaxFill: 0.72,
     squareFill: 0.88, squareFillCorners: 0.84,
   };
   const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
@@ -168,7 +168,8 @@ const Recognizer = (() => {
     if (fine) c.idx = c.idx.map(i => Math.round(i * ring.length / fine.length) % ring.length);
     const corners = c.idx.length;
     let name = 'circle';
-    if (corners === 3 && round < 0.8) name = 'triangle';
+    // 삼각형은 상자를 절반쯤만 채움 (≈0.5). 꼭짓점 3개가 잡혀도 상자를 꽉 채우면 (오각형 화살표 등) 삼각형이 아님
+    if (corners === 3 && round < 0.8 && fill < o.triMaxFill) name = 'triangle';
     else if (corners === 4 && round < 0.9) name = 'square';
     // 꼭짓점이 뭉개져도 상자를 꽉 채우면 사각형 (모서리가 둥글거나 변이 볼록한 손그림)
     else if (fill >= o.squareFill || (fill >= o.squareFillCorners && corners >= 3 && corners <= 5)) name = 'square';

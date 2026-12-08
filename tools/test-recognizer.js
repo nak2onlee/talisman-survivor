@@ -146,6 +146,7 @@ const HARD = [
   ['원: 1.3~1.6바퀴', 'circle', () => circleLike({r: rr(40, 90), turns: rr(1.3, 1.6)})],
   ['사각형: 아주 길쭉 (4~7배)', 'square', () => { const w = rr(180, 300); return roughPoly(rect(w, w / rr(4, 7)), {wob: rr(1, 2.5)}); }],
   ['사각형: 아주 길쭉 + 덜 닫힘', 'square', () => { const w = rr(180, 300); return roughPoly(rect(w, w / rr(4, 7)), {end: rr(0.9, 0.97)}); }],
+  ['오각형 화살표 (삼각형이면 안 됨)', 'notTriangle', () => { const w = rr(120, 220), h = w * rr(0.45, 0.65), tip = w * rr(0.18, 0.3); return roughPoly([{x: -w / 2, y: -h / 2}, {x: w / 2 - tip, y: -h / 2}, {x: w / 2, y: 0}, {x: w / 2 - tip, y: h / 2}, {x: -w / 2, y: h / 2}]); }],
   ['원: 아주 길쭉한 타원 (3~5배)', 'circle', () => { const r = rr(18, 30); return circleLike({rx: r * rr(3, 5), ry: r, turns: rr(0.98, 1.08)}); }],
 ];
 const CASES = [
@@ -178,7 +179,7 @@ function run(analyze, scale) {
       const r = analyze(pts);
       const got = r.type === 'none' ? 'none' : r.type;
       counts[got] = (counts[got] || 0) + 1;
-      if (got === want) ok++;
+      if (got === want || (want === 'notTriangle' && got !== 'triangle')) ok++;
     }
     const ms = Number(process.hrtime.bigint() - t0) / 1e6 / N;
     rows.push({label, want, rate: ok / N, counts, ms});
