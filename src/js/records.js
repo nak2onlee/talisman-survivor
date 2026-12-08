@@ -70,6 +70,6 @@ const ENEMY_CODEX = [
   {id: 'chunk', sprite: 'chunk', name: '먹 덩어리', from: '묵귀 2단계', weak: '폭부', desc: '묵귀의 몸이 갈라지며 나온 껍질 덮인 먹. 모두 깨야 핵이 드러난다'},
   {id: 'boss1', sprite: 'boss', name: '돌탈 수문장', from: '1막 보스', weak: '금줄로 묶고 일필', desc: '마을 어귀를 지키던 돌탈. 돌진하고 잡귀를 불러낸다'},
   {id: 'boss2', sprite: 'shadow', name: '스승의 그림자', from: '2막 보스', weak: '금줄로 흉내를 끊기', desc: '스승의 먹을 삼켜 만든 요괴. 순간이동하며 스승의 일필과 봉인진을 흉내 내고, 먹 얼룩을 남긴다'},
-  {id: 'boss3', sprite: 'mukgwi', name: '묵귀', from: '3막 보스', weak: '폭부, 크게 감싸는 봉인진', desc: '백 년을 기다린 요괴왕. 번지는 먹 → 갈라지는 몸 → 드러난 핵. 핵은 봉인진으로만 봉인된다'},
+  {id: 'boss3', sprite: 'mukgwi', name: '묵귀', from: '3막 보스', weak: '폭부, 감싸는 봉인진', desc: '백 년을 기다린 요괴왕. 번지는 먹 → 갈라지는 몸 → 드러난 핵. 핵은 봉인진으로만 봉인된다'},
 ];
 const BOSS_CODEX_ID = {'돌탈 수문장': 'boss1', '스승의 그림자': 'boss2', '묵귀': 'boss3'};

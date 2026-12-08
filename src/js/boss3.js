@@ -5,7 +5,7 @@
       몸을 공격해 체력을 다 깎으면 ②로.
    ② 갈라지는 몸: 몸이 갈라지며 껍질 덮인 먹 덩어리 셋이 떨어져 나온다. 껍질은 폭부로만 깨진다.
       덩어리를 모두 없애면 ③으로.
-   ③ 핵 봉인: 드러난 핵은 다른 공격이 안 통한다. 핵을 크게 감싸는 봉인진을 세 번 그려야 소멸한다.
+   ③ 핵 봉인: 드러난 핵은 다른 공격이 안 통한다. 핵을 감싸는 봉인진을 세 번 그려야 소멸한다.
    ========================================================================= */
 const BossMukgwi = (() => {
   let b = null, arena = null;
@@ -138,7 +138,7 @@ const BossMukgwi = (() => {
     b.phase = 3; b.state = 'core'; b.r = C().core.r; b.volleyT = 2.5; b.coreStun = 1.2; b.phaseT = 0;
     FX.inkScatter(b.x, b.y, 80, true); FX.flash(0.4, PAL.white); FX.shake(8); Sfx.phase();
     breather();
-    Game.banner = {text: '③ 핵 봉인', sub: `드러난 핵을 크게 감싸는 봉인진을 ${C().core.seals}번 그려라`, t: 0, life: 3.2, color: PAL.red3};
+    Game.banner = {text: '③ 핵 봉인', sub: `드러난 핵을 감싸는 봉인진을 ${C().core.seals}번 그려라`, t: 0, life: 3.2, color: PAL.red3};
   }
 
   // ---- 피해

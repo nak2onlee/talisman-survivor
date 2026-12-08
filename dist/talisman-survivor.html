@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <!--
-그리기 서바이버 — 빌드 2026-12-07T11:47:05.955Z
+그리기 서바이버 — 빌드 2026-12-08T03:29:31.699Z
 
 이 파일에 들어 있는 갈무리(Galmuri) 폰트의 라이선스:
 Galmuri by quiple (Lee Minseo), SIL Open Font License 1.1
@@ -144,7 +144,7 @@ body {
    플레이 테스트하며 조정할 값은 전부 여기에 모아 둔다.
    거리 단위는 게임 화면 픽셀(640×360 기준), 시간 단위는 초.
    ========================================================================= */
-const GAME_VERSION = '1.0.3';      // 게임 버전: 바뀔 때마다 올림 (타이틀 왼쪽 아래에 표시)
+const GAME_VERSION = '1.0.4';      // 게임 버전: 바뀔 때마다 올림 (타이틀 왼쪽 아래에 표시)
 const W = 640, H = 360;            // 게임 화면 해상도
 const STEP = 1 / 60;               // 고정 업데이트 간격
 
@@ -352,7 +352,7 @@ const CFG = {
     volley: {every: [3.2, 2.4], shots: [8, 12], speed: 70},                        // 먹물 탄 사방 발사
     summon: {every: 11, shells: 2, swarm: 6},
     chunks: 3,                     // 2단계: 껍질 덮인 먹 덩어리 수
-    core: {r: 16, speed: 22, seals: 3, minR: 27, cover: 13, stun: 1.4, volleyEvery: 3.6},   // 3단계: 봉인진 3번. 넓이가 반지름 minR 원 이상이고, 핵 가운데에서 선까지 cover 이상 (핵 그림 지름 36)
+    core: {r: 16, speed: 22, seals: 3, minR: 16, cover: 8, stun: 1.4, volleyEvery: 3.6},   // 3단계: 봉인진 3번. 넓이가 반지름 minR 원 이상이고, 핵 가운데에서 선까지 cover 이상 (핵 그림 지름 36)
     xp: 80,
   },
 
@@ -3074,7 +3074,7 @@ const ENEMY_CODEX = [
   {id: 'chunk', sprite: 'chunk', name: '먹 덩어리', from: '묵귀 2단계', weak: '폭부', desc: '묵귀의 몸이 갈라지며 나온 껍질 덮인 먹. 모두 깨야 핵이 드러난다'},
   {id: 'boss1', sprite: 'boss', name: '돌탈 수문장', from: '1막 보스', weak: '금줄로 묶고 일필', desc: '마을 어귀를 지키던 돌탈. 돌진하고 잡귀를 불러낸다'},
   {id: 'boss2', sprite: 'shadow', name: '스승의 그림자', from: '2막 보스', weak: '금줄로 흉내를 끊기', desc: '스승의 먹을 삼켜 만든 요괴. 순간이동하며 스승의 일필과 봉인진을 흉내 내고, 먹 얼룩을 남긴다'},
-  {id: 'boss3', sprite: 'mukgwi', name: '묵귀', from: '3막 보스', weak: '폭부, 크게 감싸는 봉인진', desc: '백 년을 기다린 요괴왕. 번지는 먹 → 갈라지는 몸 → 드러난 핵. 핵은 봉인진으로만 봉인된다'},
+  {id: 'boss3', sprite: 'mukgwi', name: '묵귀', from: '3막 보스', weak: '폭부, 감싸는 봉인진', desc: '백 년을 기다린 요괴왕. 번지는 먹 → 갈라지는 몸 → 드러난 핵. 핵은 봉인진으로만 봉인된다'},
 ];
 const BOSS_CODEX_ID = {'돌탈 수문장': 'boss1', '스승의 그림자': 'boss2', '묵귀': 'boss3'};
 
@@ -5176,7 +5176,7 @@ const BossShadow = (() => {
       몸을 공격해 체력을 다 깎으면 ②로.
    ② 갈라지는 몸: 몸이 갈라지며 껍질 덮인 먹 덩어리 셋이 떨어져 나온다. 껍질은 폭부로만 깨진다.
       덩어리를 모두 없애면 ③으로.
-   ③ 핵 봉인: 드러난 핵은 다른 공격이 안 통한다. 핵을 크게 감싸는 봉인진을 세 번 그려야 소멸한다.
+   ③ 핵 봉인: 드러난 핵은 다른 공격이 안 통한다. 핵을 감싸는 봉인진을 세 번 그려야 소멸한다.
    ========================================================================= */
 const BossMukgwi = (() => {
   let b = null, arena = null;
@@ -5309,7 +5309,7 @@ const BossMukgwi = (() => {
     b.phase = 3; b.state = 'core'; b.r = C().core.r; b.volleyT = 2.5; b.coreStun = 1.2; b.phaseT = 0;
     FX.inkScatter(b.x, b.y, 80, true); FX.flash(0.4, PAL.white); FX.shake(8); Sfx.phase();
     breather();
-    Game.banner = {text: '③ 핵 봉인', sub: `드러난 핵을 크게 감싸는 봉인진을 ${C().core.seals}번 그려라`, t: 0, life: 3.2, color: PAL.red3};
+    Game.banner = {text: '③ 핵 봉인', sub: `드러난 핵을 감싸는 봉인진을 ${C().core.seals}번 그려라`, t: 0, life: 3.2, color: PAL.red3};
   }
 
   // ---- 피해
