@@ -186,18 +186,17 @@ const UI = (() => {
     drawText(g, '그리기 서바이버', W / 2, 86, 'huge', PAL.cream, 'center', PAL.ink);
     drawText(g, '견습 봉인술사 서연, 붓으로 마을을 지키다', W / 2, 126, 'body', PAL.paperHi, 'center', PAL.ink);
     const page = p => () => { Game.menu = {page: p, from: 'title'}; Game.state = 'pause'; resetSel(); };
-    const open = Records.endlessUnlocked;
     // 두 줄: 왼쪽 (시작하기, 무한 모드, 그리기 연습), 오른쪽 (기록, 진화 도감, 설정)
     const cols = [
       [{label: '시작하기', action: () => { Game.menu = {page: 'diff', from: 'title', target: 'story'}; Game.state = 'pause'; resetSel(); }},
-       {label: open ? '무한 모드' : '무한 모드 (엔딩 후)', disabled: !open, action: () => Game.startEndless(false)},   // 무한 모드는 늘 보통
+       {label: '무한 모드', action: () => Game.startEndless(false)},   // 처음부터 할 수 있음, 늘 보통 난이도
        {label: '그리기 연습', action: () => Game.startPractice()}],
       [{label: '기록', action: page('records')}, {label: '도감', action: page('codex')}, {label: '설정', action: page('settings')}]];
     const saved = Game.savedRun;                                   // 저장한 진행이 있으면 위에 "이어하기" (첫 번째로 선택됨)
     if (saved) buttonList(g, [{label: `이어하기 · ${ACTS[saved.next].name}부터 (Lv ${saved.level})`, action: () => Game.continueRun()}], W / 2, 164, 314, 18, 6);
     cols.forEach((col, c) => buttonList(g, col, W / 2 + (c ? 82 : -82), 192, 150, 18, 6));
     const R = Records.data;
-    if (R.runs) drawText(g, `최고 점수 ${R.bestScore} · 최다 처치 ${R.mostKills} · 최고 도달 ${Records.reachText()}` + (open ? ` · 무한 ${fmtTime(R.endlessBest)}` : ''),
+    if (R.runs) drawText(g, `최고 점수 ${R.bestScore} · 최다 처치 ${R.mostKills} · 최고 도달 ${Records.reachText()}` + (R.endlessBest ? ` · 무한 ${fmtTime(R.endlessBest)}` : ''),
       W / 2, 272, 'small', PAL.gold, 'center', PAL.ink);
     drawText(g, Input.touch ? '화면 왼쪽을 눌러 이동 · 오른쪽에 손가락으로 그려서 부적 발동' : 'WASD 이동 · 마우스 왼쪽 버튼을 누른 채 그려서 부적 발동', W / 2, 290, 'small', PAL.paperHi, 'center', PAL.ink);
     drawText(g, 'Galmuri by quiple, SIL Open Font License 1.1', W / 2, H - 14, 'small', PAL.paper2, 'center');
@@ -444,7 +443,7 @@ const UI = (() => {
       drawText(g, '기록', W / 2, 62, 'big', PAL.ink, 'center');
       const R = Records.data;
       const rows = [['최고 점수', `${R.bestScore}`], ['최다 처치 수', `${R.mostKills}`], ['최고 도달', Records.reachText()],
-        ['무한 모드 최장 생존', Records.endlessUnlocked ? fmtTime(R.endlessBest) : '엔딩을 보면 열림'], ['엔딩을 본 횟수', R.clearsEasy ? `${R.clears} (쉬움 ${R.clearsEasy})` : `${R.clears}`], ['플레이한 판', `${R.runs}`]];
+        ['무한 모드 최장 생존', R.endlessBest ? fmtTime(R.endlessBest) : '-'], ['엔딩을 본 횟수', R.clearsEasy ? `${R.clears} (쉬움 ${R.clearsEasy})` : `${R.clears}`], ['플레이한 판', `${R.runs}`]];
       let y = 92;
       for (const [k, v] of rows) {
         drawText(g, k, W / 2 - 140, y, 'body', PAL.ink2); drawText(g, v, W / 2 + 140, y, 'body', PAL.ink, 'right');
@@ -674,9 +673,8 @@ const UI = (() => {
         items: [{label: `${ACTS[next].name}으로`, action: () => G.nextAct(next)}, {label: '저장하고 타이틀로', action: () => G.toTitle()}]});
       return;
     }
-    const firstClear = Records.data.clears === 1;
-    resultPanel(g, {title: '새벽', titleColor: PAL.gold, titleShadow: PAL.ink, sub: firstClear ? '무한 모드가 열렸다!' : ACTS[G.act].clear,
-      subColor: firstClear ? PAL.red : PAL.ink2, rows,
+    resultPanel(g, {title: '새벽', titleColor: PAL.gold, titleShadow: PAL.ink, sub: ACTS[G.act].clear,
+      subColor: PAL.ink2, rows,
       footer: '서연: "끝났어요, 스승님. 이제부터는… 제가 지킬게요."', footerColor: PAL.red2,
       items: [{label: '무한 모드로 계속', action: () => G.startEndless(true)}, {label: '처음부터', action: () => G.startNewGame()}, {label: '타이틀로', action: () => G.toTitle()}]});
   }

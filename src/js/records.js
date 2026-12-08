@@ -55,7 +55,7 @@ const Records = (() => {
   function flush() { Store.set('enemyCodex', enemyCodex); }
   return {submit, reachText, discover, discoverAbil, killEnemy, flush, get enemyCodex() { return enemyCodex; },
     get data() { return r; }, get codex() { return codex; }, get abilCodex() { return abilCodex; },
-    get endlessUnlocked() { return r.clears > 0; }};
+    get endlessUnlocked() { return true; }};   // 무한 모드는 처음부터 할 수 있음 (예전엔 엔딩을 봐야 열렸음)
 })();
 
 /* 적 도감에 나오는 요괴와 보스 (sprite: 그림 이름, weak: 잘 통하는 부적) */
