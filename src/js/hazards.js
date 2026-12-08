@@ -45,6 +45,7 @@ const Hazards = (() => {
     const H = CFG.hazard;
     // 먹물 탄
     for (const s of shots) {
+      if (s.gone) continue;                          // 수호 부적에 막힌 탄
       s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt;
       if (Math.hypot(P.x - s.x, P.y - 8 - s.y) < H.shotR + CFG.player.radius) {
         s.gone = true;
@@ -101,6 +102,7 @@ const Hazards = (() => {
   }
   function drawShots(g, cx, cy, t) {
     for (const s of shots) {
+      if (s.gone) continue;
       const sx = Math.round(s.x - cx), sy = Math.round(s.y - cy);
       if (sx < -10 || sy < -10 || sx > W + 10 || sy > H + 10) continue;
       g.fillStyle = 'rgba(28,26,36,0.35)'; g.fillRect(sx - 2, sy + 7, 5, 1);

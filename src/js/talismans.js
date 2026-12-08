@@ -632,6 +632,16 @@ const Talismans = (() => {
         }
       }
       if (Boss.hittable() && guardBossCd <= 0 && Boss.pointHit(p.x, p.y, 4)) { Boss.hurt(dmg, true); guardBossCd = 0.45; }
+      // 적이 쏜 먹물 탄에 닿으면 막아서 없앰
+      for (const s of Hazards.shots) {
+        if (s.gone) continue;
+        const dx = s.x - p.x, dy = s.y - p.y, rr = CFG.hazard.shotR + 6;
+        if (dx * dx + dy * dy < rr * rr) {
+          s.gone = true;
+          FX.burst(s.x, s.y, 8, [PAL.Y, PAL.white, PAL.Q], 60, 0.3);
+          Sfx.block();
+        }
+      }
     }
     if (Game.evo.raijin && (raijinT -= dt) <= 0) { raijinT = EVO.raijin.every; raijinStrike(t); }
   }

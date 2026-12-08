@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <!--
-그리기 서바이버 — 빌드 2026-12-08T10:57:07.348Z
+그리기 서바이버 — 빌드 2026-12-08T10:57:55.359Z
 
 이 파일에 들어 있는 갈무리(Galmuri) 폰트의 라이선스:
 Galmuri by quiple (Lee Minseo), SIL Open Font License 1.1
@@ -144,7 +144,7 @@ body {
    플레이 테스트하며 조정할 값은 전부 여기에 모아 둔다.
    거리 단위는 게임 화면 픽셀(640×360 기준), 시간 단위는 초.
    ========================================================================= */
-const GAME_VERSION = '1.3.0';      // 게임 버전: 바뀔 때마다 올림 (타이틀 왼쪽 아래에 표시)
+const GAME_VERSION = '1.3.1';      // 게임 버전: 바뀔 때마다 올림 (타이틀 왼쪽 아래에 표시)
 const W = 640, H = 360;            // 게임 화면 해상도
 const STEP = 1 / 60;               // 고정 업데이트 간격
 // 난이도: "시작하기"·"무한 모드"를 누르면 고름. 보통은 모두 1(그대로)
@@ -2737,6 +2737,7 @@ const Hazards = (() => {
     const H = CFG.hazard;
     // 먹물 탄
     for (const s of shots) {
+      if (s.gone) continue;                          // 수호 부적에 막힌 탄
       s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt;
       if (Math.hypot(P.x - s.x, P.y - 8 - s.y) < H.shotR + CFG.player.radius) {
         s.gone = true;
@@ -2793,6 +2794,7 @@ const Hazards = (() => {
   }
   function drawShots(g, cx, cy, t) {
     for (const s of shots) {
+      if (s.gone) continue;
       const sx = Math.round(s.x - cx), sy = Math.round(s.y - cy);
       if (sx < -10 || sy < -10 || sx > W + 10 || sy > H + 10) continue;
       g.fillStyle = 'rgba(28,26,36,0.35)'; g.fillRect(sx - 2, sy + 7, 5, 1);
@@ -4514,6 +4516,16 @@ const Talismans = (() => {
         }
       }
       if (Boss.hittable() && guardBossCd <= 0 && Boss.pointHit(p.x, p.y, 4)) { Boss.hurt(dmg, true); guardBossCd = 0.45; }
+      // 적이 쏜 먹물 탄에 닿으면 막아서 없앰
+      for (const s of Hazards.shots) {
+        if (s.gone) continue;
+        const dx = s.x - p.x, dy = s.y - p.y, rr = CFG.hazard.shotR + 6;
+        if (dx * dx + dy * dy < rr * rr) {
+          s.gone = true;
+          FX.burst(s.x, s.y, 8, [PAL.Y, PAL.white, PAL.Q], 60, 0.3);
+          Sfx.block();
+        }
+      }
     }
     if (Game.evo.raijin && (raijinT -= dt) <= 0) { raijinT = EVO.raijin.every; raijinStrike(t); }
   }
