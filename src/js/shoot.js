@@ -33,7 +33,7 @@ const Shoot = (() => {
   // ---- 0: 처음 상태 (요괴·효과 지우기, 능력은 켰을 때 그대로, 부적 다섯 가지 모두 사용)
   function reset() {
     const G = Game;
-    queue = []; stopAuto();
+    queue = []; stopAuto(); fx = [];
     G.resetAct();
     if (saved) { G.abil = Object.assign({}, saved.abil); G.evo = Object.assign({}, saved.evo); }
     if (valley) { valley = false; Background.build(G.act); }
@@ -111,6 +111,70 @@ const Shoot = (() => {
     return n ? {x: x / n, y: y / n, n} : null;
   }
 
+  // ---- 1번: 화면 밖 사방에서 여러 무리가 시간차로 몰려옴 (잡귀 위주 + 거대 요괴 몇)
+  function horde(total = 100, groups = 10) {
+    const c = P(), a0 = rand(0, TAU), per = Math.round(total / groups);
+    for (let g = 0; g < groups; g++) {
+      after(g * 0.22, () => {
+        const a = a0 + g / groups * TAU + rand(-0.18, 0.18);
+        const gx = c.x + Math.cos(a) * rand(350, 400), gy = c.y + Math.sin(a) * rand(225, 255);   // 화면 바로 바깥
+        for (let k = 0; k < per; k++) {
+          const giant = g % 3 === 1 && k === 0;                            // 무리 몇 개에 거대 요괴 하나씩
+          const r = Math.sqrt(Math.random()) * (giant ? 10 : 26), b = Math.random() * TAU;
+          const i = Game.spawnEnemy(giant ? ETYPE.GIANT : ETYPE.JABGWI, gx + Math.cos(b) * r, gy + Math.sin(b) * r);
+          if (i < 0) continue;
+          EN.sp[i] *= giant ? 2.6 : 2.2;                                   // 광고용: 빨리 몰려옴 (멈추지 않고 계속 조여 옴)
+          if (giant) EN.hp[i] = EN.maxHp[i] = 8;                           // 봉인진 한 번에 봉인되게
+        }
+      });
+    }
+  }
+  // 거의 다 모였나: 요괴의 85%가 주인공 둘레 135px 안
+  function gathered() {
+    const c = body(); let n = 0, near = 0;
+    for (let i = 0; i < EN.n; i++) if (!EN.dead[i]) { n++; if (Math.hypot(EN.x[i] - c.x, (EN.y[i] - c.y) * 1.2) < 135) near++; }
+    return n >= 30 && near / n >= 0.85;
+  }
+  // 요괴의 96%를 감싸는 타원 (가로로 조금 길게)
+  function enclose() {
+    const c = body(), q = 1.25, es = [];
+    for (let i = 0; i < EN.n; i++) if (!EN.dead[i]) es.push(Math.hypot((EN.x[i] - c.x) / q, EN.y[i] - c.y) + EN.r[i]);
+    es.sort((a, b) => a - b);
+    const E = es.length ? es[Math.min(es.length - 1, Math.floor(es.length * 0.96))] : 80;
+    const ry = clamp(E + 22, 70, 150);
+    return {rx: ry * q, ry, c};
+  }
+  // 원이 닫히는 순간: 크게 흔들림 + 짧은 흰 번쩍임 + 바깥으로 퍼지는 충격파 고리 + 먹 파편
+  function sealImpact(e) {
+    FX.shake(18); FX.flash(0.55, PAL.white);
+    for (let k = 0; k < 3; k++) fx.push({kind: 'shock', t: -k * 0.08, life: 0.6, x: e.c.x, y: e.c.y, rx: e.rx, ry: e.ry});
+    for (let k = 0; k < 90; k++) {
+      const a = k / 90 * TAU, x = e.c.x + Math.cos(a) * e.rx, y = e.c.y + Math.sin(a) * e.ry, sp = rand(80, 220);
+      FX.particle(x, y, Math.cos(a) * sp, Math.sin(a) * sp * 0.8, rand(0.4, 0.9), pick([PAL.ink, PAL.ink2, PAL.inkWash, PAL.red2]), pick([1, 2, 2, 3]), 60);
+    }
+    for (let k = 0; k < 4; k++) FX.burst(e.c.x, e.c.y, 30, [PAL.red3, PAL.white, PAL.ink], 160 + k * 60, 0.7, 2);
+    Sfx.bossDie();
+  }
+  // 촬영 모드 전용 효과 (충격파 고리)
+  let fx = [];
+  function drawFx(g, cx, cy) {
+    for (const e of fx) {
+      if (e.t < 0) continue;
+      const f = e.t / e.life, k = 1 + f * 0.9, a = 1 - f;
+      g.globalAlpha = Math.max(0, a);
+      for (let w = 0; w < 3; w++) {
+        const rx = e.rx * k + w, ry = e.ry * k + w;
+        g.fillStyle = w === 1 ? PAL.white : PAL.soul;
+        const n = Math.round(rx * 0.9);
+        for (let q = 0; q < n; q++) { const t = q / n * TAU; g.fillRect(Math.round(e.x + Math.cos(t) * rx - cx), Math.round(e.y + Math.sin(t) * ry - cy), 2, 2); }
+      }
+      g.globalAlpha = 1;
+    }
+  }
+  function stepFx(dt) { for (const e of fx) e.t += dt; fx = fx.filter(e => e.t < e.life); }
+  // 그리는 동안 감속·어두워짐: 촬영 모드에서 자동으로 그릴 때는 더 확실하게
+  const slowMul = () => 0.12, darkness = () => 0.5;
+
   // ---- 요괴 부르기
   function ring(n = 40, R = 150) {
     const c = P();
@@ -126,10 +190,14 @@ const Shoot = (() => {
 
   // ---- 장면
   const SCENES = {
-    1() { ring(40, 150); },
+    1() { horde(); },
     2() {
-      const wait = centroid(ETYPE.JABGWI) && centroid(ETYPE.JABGWI).n >= 15 ? 0.3 : (ring(40, 135), 2.0);
-      after(wait, () => draw(circlePts(body(), 138, 102), 2.0));
+      // 포위가 없으면 먼저 부르고, 요괴가 충분히 가까이 모이면 그 무리를 감싸는 큰 봉인진을 그림
+      if (!centroid() || centroid().n < 30) horde();
+      when(() => gathered(), () => {
+        const e = enclose();
+        draw(circlePts(body(), e.rx, e.ry, 1.05), 2.1, () => sealImpact(e));
+      }, 14);
     },
     3() {
       const c = P(), g1 = Game.spawnEnemy(ETYPE.GIANT, c.x - 85, c.y - 55), g2 = Game.spawnEnemy(ETYPE.GIANT, c.x + 85, c.y + 35);
@@ -197,10 +265,10 @@ const Shoot = (() => {
     if (!on) return;
     clock += dt;
     for (const q of queue.slice()) if (clock >= q.at) { queue.splice(queue.indexOf(q), 1); q.fn(); }
-    stepAuto(dt);
+    stepAuto(dt); stepFx(dt);
     Game.pendingLevels = 0;                             // 레벨업 화면이 촬영을 끊지 않게 (레벨 숫자는 오름)
     Game.player.hp = Game.player.maxHp;
   }
 
-  return {toggle, scene, update, reset, get on() { return on; }, get drawing() { return !!auto; }};
+  return {toggle, scene, update, reset, drawFx, slowMul, darkness, get on() { return on; }, get drawing() { return !!auto; }};
 })();

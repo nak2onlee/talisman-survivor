@@ -75,7 +75,7 @@ const Orbs = (() => {
 const HealItems = (() => {
   let list = [];
   function drop(x, y) {
-    if (list.length >= CFG.heal.maxOnField) return;
+    if (list.length >= CFG.heal.maxOnField || (typeof Shoot !== 'undefined' && Shoot.on)) return;   // 촬영 모드에서는 약초가 안 떨어짐 (화면이 깔끔하게)
     list.push({x, y, vy: -60, z: 0, t: 0});
     FX.text(x, y - 18, '약초!', PAL.Y, 'small', 0.9, -20);
   }

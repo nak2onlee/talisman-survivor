@@ -611,7 +611,7 @@ const Game = {
   updatePlay(dt) {
     Shoot.update(dt);                                // 촬영 모드: 장면 시간표, 자동으로 그리기
     const drawing = !!this.stroke;
-    const slow = drawing ? ABIL.focus.slow[this.abil.focus] : 1;      // 그리는 동안 시간 감속
+    const slow = drawing ? (Shoot.on && Shoot.drawing ? Shoot.slowMul() : ABIL.focus.slow[this.abil.focus]) : 1;      // 그리는 동안 시간 감속 (촬영 모드 자동 그리기는 더 느리게)
     const wdt = dt * slow;
     this.t += wdt; this.time += wdt;
 
@@ -695,7 +695,7 @@ const Game = {
     Talismans.drawMarks(g, cx, cy, this.time);
     Boss.drawUnder(g, cx, cy, this.realTime);
     // 그리는 동안 화면이 살짝 어두워짐 (정신 집중일수록 더)
-    if (this.stroke) { g.fillStyle = `rgba(20,18,30,${ABIL.focus.dark[this.abil.focus]})`; g.fillRect(0, 0, W, H); }
+    if (this.stroke) { g.fillStyle = `rgba(20,18,30,${Shoot.on && Shoot.drawing ? Shoot.darkness() : ABIL.focus.dark[this.abil.focus]})`; g.fillRect(0, 0, W, H); }
     HealItems.draw(g, cx, cy, this.realTime);
     SoulBell.draw(g, cx, cy, this.realTime);
     Events.draw(g, cx, cy, this.realTime);
@@ -706,6 +706,7 @@ const Game = {
     Hazards.drawShots(g, cx, cy, this.realTime);
     Talismans.drawGuard(g, cx, cy, this.time);
     Talismans.drawEffects(g, cx, cy);
+    if (Shoot.on) Shoot.drawFx(g, cx, cy);
     FX.drawParticles(g, cx, cy);
     Boss.drawOver(g, cx, cy, this.realTime);
     if (this.stroke) this.drawStroke(g, ox, oy);
