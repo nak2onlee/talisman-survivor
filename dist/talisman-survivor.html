@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <!--
-일필봉인 — 빌드 2026-12-11T04:46:40.154Z
+일필봉인 — 빌드 2026-12-11T05:00:45.678Z
 
 이 파일에 들어 있는 갈무리(Galmuri) 폰트의 라이선스:
 Galmuri by quiple (Lee Minseo), SIL Open Font License 1.1
@@ -144,7 +144,7 @@ body {
    플레이 테스트하며 조정할 값은 전부 여기에 모아 둔다.
    거리 단위는 게임 화면 픽셀(640×360 기준), 시간 단위는 초.
    ========================================================================= */
-const GAME_VERSION = '1.5.3';      // 게임 버전: 바뀔 때마다 올림 (타이틀 왼쪽 아래에 표시)
+const GAME_VERSION = '1.5.4';      // 게임 버전: 바뀔 때마다 올림 (타이틀 왼쪽 아래에 표시)
 const W = 640, H = 360;            // 게임 화면 해상도
 const STEP = 1 / 60;               // 고정 업데이트 간격
 // 난이도: "시작하기"·"무한 모드"를 누르면 고름. 보통은 모두 1(그대로)
@@ -6314,7 +6314,7 @@ const Shoot = (() => {
   // ---- 0: 처음 상태 (요괴·효과 지우기, 능력은 켰을 때 그대로, 부적 다섯 가지 모두 사용)
   function reset() {
     const G = Game;
-    queue = []; stopAuto(); fx = []; holdT = 0; quietText = false;
+    queue = []; stopAuto(); fx = []; holdT = 0; quietText = false; herdOn = false;
     G.resetAct();
     if (saved) { G.abil = Object.assign({}, saved.abil); G.evo = Object.assign({}, saved.evo); }
     if (valley) { valley = false; Background.build(G.act); }
@@ -6483,6 +6483,16 @@ const Shoot = (() => {
         continue;
       }
       if (e.t < 0) continue;
+      if (e.kind === 'bolt') {                        // 지그재그 선 전체를 따라 크게 번쩍이는 번개 (여러 겹이 깜빡임)
+        const f = e.t / e.life;
+        if (((e.t * 30) | 0) % 2 && f > 0.3) continue;
+        g.globalAlpha = Math.max(0, 1 - f * 0.8);
+        g.drawImage(e.glow.cv, e.glow.x - cx, e.glow.y - cy);
+        g.drawImage(e.core.cv, e.core.x - cx, e.core.y - cy);
+        g.globalAlpha = 1;
+        continue;
+      }
+      if (e.kind === 'spark') { g.drawImage(e.img.cv, e.img.x - cx, e.img.y - cy); continue; }
       const f = e.t / e.life, k = 1 + f * 0.9, a = 1 - f;
       g.globalAlpha = Math.max(0, a);
       for (let w = 0; w < 3; w++) {
@@ -6497,6 +6507,57 @@ const Shoot = (() => {
   function stepFx(dt) { for (const e of fx) e.t += dt; fx = fx.filter(e => e.t < e.life); }
   // 그리는 동안 감속·어두워짐: 촬영 모드에서 자동으로 그릴 때는 더 확실하게
   const slowMul = () => 0.04, darkness = () => 0.5;   // 거의 멈춘 것처럼
+
+  // ---- 4번: 떼거리 무리 (SHOOT_TAG로 찾음 — 요괴 목록이 정리돼 번호가 바뀌어도 괜찮게)
+  const SHOOT_TAG = 59001;
+  let herdOn = false;                                    // 무리가 자리로 가는 중 (도착 x는 EN.stT에 적어 둠, 왼쪽으로만 움직임)
+  function herdList() { const out = []; for (let i = 0; i < EN.n; i++) if (!EN.dead[i] && EN.tag[i] === SHOOT_TAG) out.push(i); return out; }
+  function herdArrived() { const l = herdList(); return l.length ? l.filter(i => EN.sp[i] === 0).length / l.length : 0; }
+  function herdBox() {
+    const l = herdList(); if (!l.length) return null;
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const i of l) { x0 = Math.min(x0, EN.x[i]); x1 = Math.max(x1, EN.x[i]); y0 = Math.min(y0, EN.y[i]); y1 = Math.max(y1, EN.y[i]); }
+    return {x0, x1, y0, y1, ids: l};
+  }
+  // 매 프레임: 자리에 닿은 요괴는 멈추고 제자리에서 살짝 꿈틀거림
+  function stepHerd() {
+    if (!herdOn) return;
+    for (let i = 0; i < EN.n; i++) if (!EN.dead[i] && EN.tag[i] === SHOOT_TAG && EN.sp[i] > 0 && EN.x[i] <= EN.stT[i]) EN.sp[i] = 0;
+  }
+  // 지그재그가 끝난 순간: 선 전체를 따라 큰 번개, 맞은 요괴마다 작은 스파크, "뇌부 ×N"은 무리 위쪽에
+  function thunderImpact(h, topY) {
+    const r = Game.lastRec, line = r && r.res && r.res.line;
+    if (line) for (let v = 0; v < 4; v++) {
+      const jag = line.map((p, k) => k === 0 || k === line.length - 1 ? p : {x: p.x + rand(-5, 5), y: p.y + rand(-5, 5)});
+      fx.push({kind: 'bolt', t: -v * 0.05, life: 0.5, glow: renderStroke(jag, PAL.J, PAL.j, 7, false), core: renderStroke(jag, PAL.white, PAL.white, 2, false)});
+    }
+    let hits = 0;
+    for (const i of h.ids) {
+      if (!EN.dead[i]) continue;
+      hits++;
+      const x = EN.x[i], y = EN.y[i];
+      for (let k = 0; k < 3; k++) {                    // 작은 번개 스파크: 짧게 꺾인 선 세 갈래
+        const a = rand(0, TAU), L = rand(8, 14), mid = {x: x + Math.cos(a) * L * 0.5 + rand(-3, 3), y: y + Math.sin(a) * L * 0.5 + rand(-3, 3)};
+        fx.push({kind: 'spark', t: -rand(0, 0.12), life: 0.25, img: renderStroke([{x, y}, mid, {x: x + Math.cos(a) * L, y: y + Math.sin(a) * L}], PAL.white, PAL.J, 1, false)});
+      }
+      FX.burst(x, y, 6, [PAL.J, PAL.white, PAL.j], 90, 0.3);
+    }
+    // 그래도 남은 요괴에게는 0.12초 뒤 가장 가까운 쓰러진 자리에서 번개가 이어 튐
+    const fallen = h.ids.filter(i => EN.dead[i]).map(i => ({x: EN.x[i], y: EN.y[i]}));
+    after(0.12, () => {
+      for (const i of herdList()) {
+        let src = fallen[0] || body(), bd = 1e9;
+        for (const q of fallen) { const d = Math.hypot(q.x - EN.x[i], q.y - EN.y[i]); if (d < bd) { bd = d; src = q; } }
+        const to = {x: EN.x[i], y: EN.y[i]}, mid = {x: (src.x + to.x) / 2 + rand(-6, 6), y: (src.y + to.y) / 2 + rand(-6, 6)};
+        fx.push({kind: 'bolt', t: 0, life: 0.3, glow: renderStroke([src, mid, to], PAL.J, PAL.j, 4, false), core: renderStroke([src, mid, to], PAL.white, PAL.white, 1, false)});
+        FX.burst(to.x, to.y, 6, [PAL.J, PAL.white], 80, 0.3);
+        Talismans.hurtEnemy(i, 999, PAL.J, false);   // 피해 숫자는 안 띄움
+      }
+    });
+    FX.text((h.x0 + h.x1) / 2, topY - 30, `뇌부 ×${h.ids.length}`, PAL.J, 'huge', 1.5, -8, PAL.ink);   // 번개 꼭대기보다 위 (주인공과 무리 사이), 남은 것까지 다 맞음
+    FX.flash(0.35, PAL.J); FX.shake(14); Sfx.thunder();
+    herdOn = false;
+  }
 
   // ---- 3번: 일필 베기 연출
   const norm = v => { const L = Math.hypot(v.x, v.y) || 1; return {x: v.x / L, y: v.y / L}; };
@@ -6589,8 +6650,28 @@ const Shoot = (() => {
       }, 8);
     },
     4() {
-      const c = P(); cluster(ETYPE.SWARM, 18, c.x + 120, c.y - 10, 34);
-      after(1.1, () => { const m = centroid(ETYPE.SWARM); if (m) draw(zigzagPts({x: m.x, y: m.y - 4}, 170, 26), 1.0); });
+      // 화면 오른쪽 밖에서 넓게 퍼진 떼거리 요괴 45마리가 약 2초 동안 몰려와, 주인공 아래쪽(80px 넘게 떨어진 곳)에 가로로 긴 띠를 이루며 멈춤
+      // (아래쪽이어야 "뇌부 ×N" 글자를 무리 위쪽 — 주인공과 무리 사이 — 에 띄워도 번개를 가리지 않음)
+      const c = body(), band = {x0: c.x - 150, x1: c.x + 165, y0: c.y + 96, y1: c.y + 132};
+      const travel = 2.2, enter = Game.cam.x + W + 24;        // 가장 앞 요괴가 화면 오른쪽 끝 바로 밖에서 출발
+      for (let k = 0; k < 45; k++) {
+        const tx = rand(band.x0, band.x1), ty = rand(band.y0, band.y1);
+        const sx = enter + (tx - band.x0) * 0.9 + rand(0, 30), sy = ty + rand(-40, 40);   // 띠 모양을 유지한 채 오른쪽에서
+        const i = Game.spawnEnemy(ETYPE.SWARM, sx, sy);
+        if (i < 0) continue;
+        const dx = tx - sx, dy = ty - sy, d = Math.hypot(dx, dy) || 1;
+        EN.stT[i] = tx; herdOn = true;
+        EN.tag[i] = SHOOT_TAG; EN.mode[i] = MODE.MARCH; EN.dirX[i] = dx / d; EN.dirY[i] = dy / d; EN.sp[i] = d / travel * rand(0.95, 1.05); EN.life[i] = 60;
+      }
+      // 거의 다 자리에 왔을 때 (또는 2.8초) 띠 위로 크게 지그재그 (꺾임 5번)
+      when(() => herdArrived() >= 0.9, () => {
+        const h = herdBox(); if (!h) return;
+        const cx = (h.x0 + h.x1) / 2, w = Math.max(W * 0.52, h.x1 - h.x0 + 30), amp = 40;   // 가로로 넓어도 꺾임이 확실히 뾰족해야 지그재그로 인식됨 (얕으면 일필)
+        const midY = Math.min(Math.max((h.y0 + h.y1) / 2, body().y + 80 + amp), Game.cam.y + H - 6 - amp);   // 위쪽 꺾임도 주인공에서 80px 넘게, 아래 꺾임은 화면 안
+        quietText = true;
+        const chain0 = Game.abil.chain; Game.abil.chain = 5;              // 이 장면에서만 연쇄 뇌부 5: 번개가 지그재그 사이의 요괴에게도 갈라져 튐
+        draw(zigzagPts({x: cx, y: midY}, w, amp, 3), 0.9, () => { Game.abil.chain = chain0; quietText = false; thunderImpact(h, midY - amp); });
+      }, 2.8);
     },
     5() {
       const c = P(); cluster(ETYPE.SHELL, 8, c.x + 115, c.y, 28);
@@ -6645,7 +6726,7 @@ const Shoot = (() => {
     if (!on) return;
     clock += dt;
     for (const q of queue.slice()) if (clock >= q.at) { queue.splice(queue.indexOf(q), 1); q.fn(); }
-    stepAuto(dt); stepFx(dt);
+    stepAuto(dt); stepFx(dt); stepHerd();
     Game.pendingLevels = 0;                             // 레벨업 화면이 촬영을 끊지 않게 (레벨 숫자는 오름)
     Game.player.hp = Game.player.maxHp;
   }
