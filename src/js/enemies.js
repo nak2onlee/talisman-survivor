@@ -28,13 +28,13 @@ const EN = (() => {
     n: 0, cap,
     x: F(), y: F(), vx: F(), vy: F(), hp: F(), maxHp: F(), r: F(), sp: F(),
     flash: F(), bind: F(), freeze: F(), shock: F(), guardCd: F(), burnCd: F(), ph: F(), dmgT: F(),   // burnCd: 바닥 자국 피해 묶음 시간
-    stT: F(), dirX: F(), dirY: F(), life: F(),
+    stT: F(), dirX: F(), dirY: F(), life: F(), sc: F(),   // sc: 그림 크기 배율 (보통 1, 촬영 모드에서 키움)
     type: new Uint8Array(cap), dead: new Uint8Array(cap), st: new Uint8Array(cap),
     elite: new Uint8Array(cap), mode: new Uint8Array(cap), tag: new Uint16Array(cap),   // tag: 돌발 사건 번호 (0 = 없음)
     shell: new Uint8Array(cap), burnN: new Uint8Array(cap),   // burnN: 이번 묶음에 겹쳐 받은 자국 수 (최대 trail.maxStack)                    // 1 = 껍질 있음 (갑각 요괴, 먹 덩어리): 폭발로만 깨짐
   };
   const ARR = ['x', 'y', 'vx', 'vy', 'hp', 'maxHp', 'r', 'sp', 'flash', 'bind', 'freeze', 'shock', 'guardCd', 'burnCd', 'ph', 'dmgT',
-    'stT', 'dirX', 'dirY', 'life', 'type', 'dead', 'st', 'elite', 'mode', 'tag', 'shell', 'burnN'];
+    'stT', 'dirX', 'dirY', 'life', 'sc', 'type', 'dead', 'st', 'elite', 'mode', 'tag', 'shell', 'burnN'];
 
   // ---- 공간 분할 격자
   const CELL = 32;
@@ -67,7 +67,7 @@ const EN = (() => {
     A.st[i] = CH.APPROACH; A.dirX[i] = 0; A.dirY[i] = 0;
     A.stT[i] = type === ETYPE.SPITTER ? rand(1, c.fireEvery) : rand(0.5, 1.5);
     A.type[i] = type; A.dead[i] = 0;
-    A.elite[i] = 0; A.mode[i] = MODE.CHASE; A.tag[i] = 0; A.life[i] = 0;
+    A.elite[i] = 0; A.mode[i] = MODE.CHASE; A.tag[i] = 0; A.life[i] = 0; A.sc[i] = 1;
     A.shell[i] = type === ETYPE.SHELL || type === ETYPE.CHUNK ? 1 : 0;
     return i;
   }
@@ -274,7 +274,11 @@ const EN = (() => {
           pxCircle(g, sx, sy + 2, 10 + (((t * 6) | 0) % 2), PAL.gold);
           drawText(g, '보물', sx, Math.round(sy - spec.h / 2 - 15), 'small', PAL.gold, 'center', PAL.ink);
         }
-        drawSprite(g, name, anim, A.ph[i], sx + jitter, sy + spec.h / 2 + bob, faceLeft, variant);
+        if (A.sc[i] !== 1) {                         // 크기 배율: 가운데를 기준으로 키워 그림
+          g.save(); g.translate(Math.round(sx), Math.round(sy)); g.scale(A.sc[i], A.sc[i]);
+          drawSprite(g, name, anim, A.ph[i], jitter, spec.h / 2 + bob, faceLeft, variant);
+          g.restore();
+        } else drawSprite(g, name, anim, A.ph[i], sx + jitter, sy + spec.h / 2 + bob, faceLeft, variant);
         if (A.bind[i] > 0) g.drawImage(ICON.bind, Math.round(sx - 2), Math.round(sy - spec.h / 2 - 3 + bob));
         else if (A.freeze[i] > 0) g.drawImage(ICON.rope, Math.round(sx - 3), Math.round(sy - spec.h / 2 - 3 + bob));
         if (A.elite[i]) drawEliteTag(g, i, sx, sy, spec, t);

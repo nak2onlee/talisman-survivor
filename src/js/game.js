@@ -609,6 +609,7 @@ const Game = {
     }
   },
   updatePlay(dt) {
+    if (Shoot.on && Shoot.frozen(dt)) return;        // 촬영 모드 히트스톱: 화면을 잠깐 멈춤
     Shoot.update(dt);                                // 촬영 모드: 장면 시간표, 자동으로 그리기
     const drawing = !!this.stroke;
     const slow = drawing ? (Shoot.on && Shoot.drawing ? Shoot.slowMul() : ABIL.focus.slow[this.abil.focus]) : 1;      // 그리는 동안 시간 감속 (촬영 모드 자동 그리기는 더 느리게)

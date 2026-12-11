@@ -511,14 +511,14 @@ const Talismans = (() => {
     const bb = bboxOf(pts), c = {x: (bb.x0 + bb.x1) / 2, y: bb.y0 - 12};
     const name = TALISMAN[t].name, short = {seal: '봉인', rope: '결계', bomb: '폭발'}[t] || name;
     const color = {seal: PAL.red3, thunder: PAL.J, rope: PAL.Y, bomb: PAL.o}[t] || PAL.white;
-    FX.text(c.x, c.y - 10, hits ? `${short} ×${hits}` : name, color, 'big', 1.0, -18);
+    if (!(typeof Shoot !== 'undefined' && Shoot.quietText)) FX.text(c.x, c.y - 10, hits ? `${short} ×${hits}` : name, color, 'big', 1.0, -18);   // 촬영 장면이 따로 크게 띄울 때는 숨김
     // 한 획으로 여러 마리를 맞히면 먹물 회복 → "모아서 크게 그리기" 보상
     // 껍질·방패에 막힌 요괴처럼 실제로 통하지 않은 맞힘은 빼고 센다 (죽지 않는 요괴로 먹물을 무한히 버는 것 방지)
     const inkHits = Math.max(0, hits - noInk);
     if (inkHits >= CFG.ink.multiHitMin) {
       const gain = inkHits * CFG.ink.perHit;
       Game.ink = Math.min(Game.inkMax(), Game.ink + gain);
-      FX.text(c.x, c.y + 6, `먹 +${Math.round(gain)}`, PAL.soul, 'small', 1.0, -14);
+      if (!(typeof Shoot !== 'undefined' && Shoot.quietText)) FX.text(c.x, c.y + 6, `먹 +${Math.round(gain)}`, PAL.soul, 'small', 1.0, -14);
     }
     Game.stats.casts[t] = (Game.stats.casts[t] || 0) + 1;
     Events.onCast(t, hits);

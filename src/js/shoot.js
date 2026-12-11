@@ -33,7 +33,7 @@ const Shoot = (() => {
   // ---- 0: 처음 상태 (요괴·효과 지우기, 능력은 켰을 때 그대로, 부적 다섯 가지 모두 사용)
   function reset() {
     const G = Game;
-    queue = []; stopAuto(); fx = [];
+    queue = []; stopAuto(); fx = []; holdT = 0; quietText = false;
     G.resetAct();
     if (saved) { G.abil = Object.assign({}, saved.abil); G.evo = Object.assign({}, saved.evo); }
     if (valley) { valley = false; Background.build(G.act); }
@@ -171,6 +171,36 @@ const Shoot = (() => {
   let fx = [];
   function drawFx(g, cx, cy) {
     for (const e of fx) {
+      if (e.kind === 'cut') {                         // 굵은 흰 베기 섬광 + 양옆으로 번지는 잔상
+        const f = e.t / e.life;
+        g.globalAlpha = Math.max(0, 1 - f);
+        g.drawImage(e.glow.cv, e.glow.x - cx, e.glow.y - cy);
+        if (f < 0.5) g.drawImage(e.core.cv, e.core.x - cx, e.core.y - cy);
+        for (const s of [-1, 1]) for (const k of [1, 2]) {           // 잔상: 선이 양옆으로 밀려나며 흐려짐
+          const o = k * (2 + f * 10) * s;
+          g.globalAlpha = Math.max(0, (1 - f) * (0.5 / k));
+          g.drawImage(e.core.cv, Math.round(e.core.x - cx + e.n.x * o), Math.round(e.core.y - cy + e.n.y * o));
+        }
+        g.globalAlpha = 1;
+        continue;
+      }
+      if (e.kind === 'half') {                        // 두 동강: 선 양쪽 조각이 서로 반대로 미끄러지며 사라짐
+        const f = Math.max(0, e.t) / e.life, ease = 1 - (1 - f) * (1 - f), slide = ease * 34, w = e.img.width, h = e.img.height;
+        g.globalAlpha = e.t < 0 ? 1 : Math.max(0, 1 - f * f);
+        for (const s of [-1, 1]) {
+          g.save();
+          const x = e.x - cx, y = e.y - cy;
+          g.beginPath();                                 // 선 한쪽 반평면으로 자름
+          g.moveTo(x - e.u.x * 300, y - e.u.y * 300); g.lineTo(x + e.u.x * 300, y + e.u.y * 300);
+          g.lineTo(x + e.u.x * 300 + e.n.x * s * 300, y + e.u.y * 300 + e.n.y * s * 300); g.lineTo(x - e.u.x * 300 + e.n.x * s * 300, y - e.u.y * 300 + e.n.y * s * 300);
+          g.closePath(); g.clip();
+          const ox = e.u.x * s * slide + e.n.x * s * ease * 6, oy = e.u.y * s * slide + e.n.y * s * ease * 6 + ease * ease * 10;
+          g.drawImage(e.img, Math.round(x - w / 2 + ox), Math.round(y - h / 2 + oy));
+          g.restore();
+        }
+        g.globalAlpha = 1;
+        continue;
+      }
       if (e.t < 0) continue;
       const f = e.t / e.life, k = 1 + f * 0.9, a = 1 - f;
       g.globalAlpha = Math.max(0, a);
@@ -186,6 +216,53 @@ const Shoot = (() => {
   function stepFx(dt) { for (const e of fx) e.t += dt; fx = fx.filter(e => e.t < e.life); }
   // 그리는 동안 감속·어두워짐: 촬영 모드에서 자동으로 그릴 때는 더 확실하게
   const slowMul = () => 0.04, darkness = () => 0.5;   // 거의 멈춘 것처럼
+
+  // ---- 3번: 일필 베기 연출
+  const norm = v => { const L = Math.hypot(v.x, v.y) || 1; return {x: v.x / L, y: v.y / L}; };
+  let quietText = false, holdT = 0;
+  // 점 p를 지나고 방향이 u인 직선을 화면 안쪽(여백 8)으로 자른 두 끝 (지금 카메라 기준)
+  function screenLine(p, u) {
+    const c = Game.cam, x0 = c.x + 8, x1 = c.x + W - 8, y0 = c.y + 8, y1 = c.y + H - 8;
+    let lo = -1e9, hi = 1e9;
+    for (const [pp, uu, a, b] of [[p.x, u.x, x0, x1], [p.y, u.y, y0, y1]]) {
+      if (Math.abs(uu) < 1e-6) continue;
+      let t1 = (a - pp) / uu, t2 = (b - pp) / uu; if (t1 > t2) [t1, t2] = [t2, t1];
+      lo = Math.max(lo, t1); hi = Math.min(hi, t2);
+    }
+    // 걸어오는 쪽(오른쪽)에서 시작해 반대쪽으로 긋기
+    return [{x: p.x + u.x * lo, y: p.y + u.y * lo}, {x: p.x + u.x * hi, y: p.y + u.y * hi}].sort((a, b) => b.x - a.x);
+  }
+  // 베이는 순간: 0.15초 히트스톱 → 굵은 흰 섬광과 잔상, 거대 요괴가 두 동강 나 미끄러지며 사라짐, 먹 파편, 큰 흔들림, "일필 ×N"
+  function slashImpact(line, ids) {
+    const a = line[0], b = line[1], u = norm({x: b.x - a.x, y: b.y - a.y}), n = {x: -u.y, y: u.x};
+    holdT = 0.15;
+    const glow = renderStroke(line, PAL.soul, PAL.soul2, 9, false), core = renderStroke(line, PAL.white, PAL.white, 4, false);
+    fx.push({kind: 'cut', t: 0, life: 0.55, glow, core, n});
+    let hits = 0;
+    for (const i of ids) {
+      if (!EN.dead[i] || EN.type[i] !== ETYPE.GIANT) continue;
+      hits++;
+      const S = SPR.giant, spec = S.spec, sc = 1.5, w = Math.round(spec.w * sc), h = Math.round(spec.h * sc);
+      const img = makeCanvas(w, h), gg = img.getContext('2d');
+      gg.imageSmoothingEnabled = false;
+      if (EN.dirX[i] < 0) { gg.translate(w, 0); gg.scale(-1, 1); }
+      gg.drawImage(S.sheet, 0, 0, spec.w, spec.h, 0, 0, w, h);
+      fx.push({kind: 'half', t: 0, life: 0.7, img, x: EN.x[i], y: EN.y[i], u, n});
+    }
+    // 먹 파편: 선을 따라 양쪽으로
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    for (let k = 0; k < 160; k++) {
+      const f = Math.random(), x = a.x + (b.x - a.x) * f, y = a.y + (b.y - a.y) * f, side = Math.random() < 0.5 ? -1 : 1, sp = rand(60, 230);
+      FX.particle(x, y, n.x * side * sp + u.x * rand(-40, 80), n.y * side * sp + u.y * rand(-40, 80), rand(0.4, 0.9), pick([PAL.ink, PAL.ink2, PAL.inkWash, PAL.white]), pick([1, 2, 2, 3]), 80);
+    }
+    void L;
+    const mid = {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2};
+    FX.text(mid.x, mid.y - 40, `일필 ×${hits}`, PAL.red3, 'huge', 1.5, -12, PAL.ink);   // 흰 섬광 위에서도 잘 보이게 붉은 글자 + 먹 그림자
+    FX.flash(0.45, PAL.white); Sfx.slash();
+    after(0, () => { FX.shake(22); Sfx.bossDie(); });          // 히트스톱이 풀리는 순간 크게 흔들림
+  }
+  // 히트스톱: 남은 시간이 있으면 이번 프레임은 멈춤
+  function frozen(dt) { if (holdT > 0) { holdT -= dt; return true; } return false; }
 
   // ---- 요괴 부르기
   function ring(n = 40, R = 150) {
@@ -212,13 +289,23 @@ const Shoot = (() => {
       }, 14);
     },
     3() {
-      const c = P(), g1 = Game.spawnEnemy(ETYPE.GIANT, c.x - 85, c.y - 55), g2 = Game.spawnEnemy(ETYPE.GIANT, c.x + 85, c.y + 35);
-      for (const i of [g1, g2]) if (i >= 0) EN.hp[i] = EN.maxHp[i] = 6;     // 한 번에 베이게
-      after(1.2, () => {
-        if (EN.dead[g1] || EN.dead[g2]) return;
-        const a = {x: EN.x[g1], y: EN.y[g1] - 10}, b = {x: EN.x[g2], y: EN.y[g2] - 10}, dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1;
-        draw(linePts({x: a.x - dx / L * 55, y: a.y - dy / L * 55}, {x: b.x + dx / L * 55, y: b.y + dy / L * 55}), 0.55);
-      });
+      // 거대 요괴 5마리(1.5배)가 화면 오른쪽에서 비스듬한 한 줄로 걸어옴. 줄은 주인공 옆(위쪽)을 지나가서 선이 몸을 지나지 않음
+      const m = norm({x: -1, y: 0.3}), n = norm({x: -m.y, y: m.x}), A = {x: body().x + n.x * 88, y: body().y + n.y * 88};
+      const ids = [];
+      for (let k = 0; k < 5; k++) {
+        const d = 150 + k * 60, i = Game.spawnEnemy(ETYPE.GIANT, A.x - m.x * d, A.y - m.y * d);
+        if (i < 0) continue;
+        EN.hp[i] = EN.maxHp[i] = 6; EN.sc[i] = 1.5; EN.r[i] *= 1.5;
+        EN.mode[i] = MODE.MARCH; EN.dirX[i] = m.x; EN.dirY[i] = m.y; EN.sp[i] = 80; EN.life[i] = 30;
+        ids.push(i);
+      }
+      const mid = ids[2];
+      // 가운데 거대 요괴가 주인공 옆을 지날 때, 줄을 따라 화면 끝에서 끝까지 0.5초 만에 한 획
+      when(() => !EN.dead[mid] && Math.hypot(EN.x[mid] - A.x, EN.y[mid] - A.y) < 30, () => {
+        const line = screenLine({x: EN.x[mid], y: EN.y[mid]}, m);
+        quietText = true;
+        draw(linePts(line[0], line[1], 40), 0.5, () => { quietText = false; slashImpact(line, ids); });
+      }, 8);
     },
     4() {
       const c = P(); cluster(ETYPE.SWARM, 18, c.x + 120, c.y - 10, 34);
@@ -282,5 +369,5 @@ const Shoot = (() => {
     Game.player.hp = Game.player.maxHp;
   }
 
-  return {toggle, scene, update, reset, drawFx, keepOut, slowMul, darkness, get on() { return on; }, get drawing() { return !!auto; }};
+  return {toggle, scene, update, reset, drawFx, keepOut, frozen, get quietText() { return quietText; }, slowMul, darkness, get on() { return on; }, get drawing() { return !!auto; }};
 })();
