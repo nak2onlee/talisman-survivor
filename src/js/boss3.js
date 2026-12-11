@@ -233,6 +233,8 @@ const BossMukgwi = (() => {
     else drawBossBar(g, `묵귀 · ③ 핵 봉인 ${b.sealed} / ${sealsNeeded()}`, 1 - b.sealed / sealsNeeded(), PAL.red, PAL.red3);
   }
 
-  return {name: '묵귀', kill: () => b && die(), hitbox, spawn, update, hurt, ropeHit, onSeal, draw, drawOver, drawHud, alive, hittable,
+  // 촬영 모드: 1·2단계를 건너뛰고 바로 핵 (먹물 원도 3단계 크기로)
+  function toCore() { if (!b) return; b.alpha = 1; startCore(); if (arena) arena.R = C().arena.p3 + diffCfg().mukArenaPlus; }
+  return {name: '묵귀', toCore, kill: () => b && die(), hitbox, spawn, update, hurt, ropeHit, onSeal, draw, drawOver, drawHud, alive, hittable,
     clear() { b = null; arena = null; }, get b() { return b; }, get arena() { return arena; }};
 })();

@@ -61,7 +61,8 @@ const Game = {
   settings: {sfx: 8, bgm: 4, lenient: false},   // 기본: 효과음 80%, 배경음 40%
   diff: 'normal',          // 난이도 (DIFFICULTY의 키)
   dev: false, debug: false,
-  hideDev: false,          // 광고 영상 녹화용: H로 개발자 표시(무적·개발자 모드·디버그 화면·오류 문구)를 숨김 god: false, lastRec: null, debugLog: [],
+  hideDev: false,          // 광고 영상 녹화용: H로 개발자 표시(무적·개발자 모드·디버그 화면·오류 문구)를 숨김
+  god: false, lastRec: null, debugLog: [],
   strokeLayer: null,
   previewT: 0, preview: null,
 
@@ -314,6 +315,7 @@ const Game = {
     }
   },
   onBossDefeated(bx, by) {
+    if (Shoot.on) return;                            // 촬영 모드: 막을 끝내지 않음
     if (BOSS_CODEX_ID[Boss.name]) Records.killEnemy(BOSS_CODEX_ID[Boss.name]);   // 적 도감
     if (this.act === ENDLESS) {                      // 무한 모드: 끝나지 않고 다음 보스를 기다림
       Music.request(this.musicKey(), true, 1.0, 1.0, 1.0);   // 보스 음악 1초 페이드아웃 → 무한 모드 곡(3막 곡) 처음부터 1초 페이드인
@@ -508,7 +510,9 @@ const Game = {
     this.startTitleMusic();
     const st = this.state;
     if (code === 'F2') { if (this.dev) this.debug = !this.debug; return; }
-    if (code === 'KeyH' && this.dev) { this.hideDev = !this.hideDev; return; }   // 녹화용: 개발자 표시 숨기기/보이기 (개발자 모드에서만)
+    if (code === 'KeyH' && this.dev) { this.hideDev = !this.hideDev; return; }
+    if (code === 'KeyC' && this.dev && st === 'play') { Shoot.toggle(); return; }   // 촬영 모드 켜고 끄기
+    if (Shoot.on && st === 'play' && /^(Digit|Numpad)[0-8]$/.test(code)) { Shoot.scene(+code.slice(-1)); return; }   // 장면 연출   // 녹화용: 개발자 표시 숨기기/보이기 (개발자 모드에서만)
     if (st === 'title') {
       if (code === 'Space' || code === 'Enter' || code === 'NumpadEnter') { Sfx.ui(); UI.activate(); }
       else UI.navKey(code);
@@ -605,6 +609,7 @@ const Game = {
     }
   },
   updatePlay(dt) {
+    Shoot.update(dt);                                // 촬영 모드: 장면 시간표, 자동으로 그리기
     const drawing = !!this.stroke;
     const slow = drawing ? ABIL.focus.slow[this.abil.focus] : 1;      // 그리는 동안 시간 감속
     const wdt = dt * slow;
@@ -631,8 +636,7 @@ const Game = {
     // 먹물: 그리지 않을 때만 회복
     if (!drawing) this.ink = Math.min(this.inkMax(), this.ink + CFG.ink.regen * (1 + 0.1 * this.util.regen + ABIL.inkflow.regen[this.abil.inkflow || 0]) * dt);
 
-    this.updateSpawns(wdt);
-    Events.update(wdt, this);
+    if (!Shoot.on) { this.updateSpawns(wdt); Events.update(wdt, this); }   // 촬영 모드에서는 평소 요괴·사건이 안 나옴
     EN.update(wdt, P.x, P.y - 6, () => this.hurtPlayer());     // 일반 요괴는 발밑 작은 원으로 (떼로 몰려도 너무 자주 맞지 않게)
     Boss.update(wdt, () => this.hurtPlayer());
     Hazards.update(wdt, P);
@@ -660,7 +664,7 @@ const Game = {
       this.preview = res ? Talismans.resolve(res, this.unlocked) : null;
     }
 
-    if (this.pendingLevels > 0 && !drawing && this.state === 'play') this.openLevelUp();
+    if (this.pendingLevels > 0 && !drawing && this.state === 'play' && !Shoot.on) this.openLevelUp();
     if (this.bossDefeated && (this.restT -= dt) <= 0 && this.state === 'play') {
       this.cancelStroke();
       this.state = 'clear'; UI.resetSel();
