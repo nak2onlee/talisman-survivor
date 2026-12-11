@@ -136,7 +136,7 @@ let out = html
   .replace(region('JS').all,
     `<script>window.__BUILT = true; window.__SPRITE_DATA = ${JSON.stringify(sprites)}; window.__AUDIO_DATA = ${JSON.stringify(audio)};</script>\n` +
     `<script>\n"use strict";\n${safeScript(js)}\n</script>`)
-  .replace('<head>', `<head>\n<!--\n그리기 서바이버 — 빌드 ${builtAt}\n\n` +
+  .replace('<head>', `<head>\n<!--\n일필봉인 — 빌드 ${builtAt}\n\n` +
     `이 파일에 들어 있는 갈무리(Galmuri) 폰트의 라이선스:\nGalmuri by quiple (Lee Minseo), SIL Open Font License 1.1\n\n${license}\n-->`);
 
 fs.mkdirSync(DIST, {recursive: true});

@@ -183,7 +183,7 @@ const UI = (() => {
       const stamp = brushStamp(g, red ? PAL.red : PAL.ink, red ? PAL.red2 : PAL.ink2, 3);
       for (let i = 1; i < n; i++) plotLine(titleCircle[i - 1].x, titleCircle[i - 1].y, titleCircle[i].x, titleCircle[i].y, stamp);
     }
-    drawText(g, '그리기 서바이버', W / 2, 86, 'huge', PAL.cream, 'center', PAL.ink);
+    drawText(g, '일필봉인', W / 2, 86, 'huge', PAL.cream, 'center', PAL.ink);
     drawText(g, '견습 봉인술사 서연, 붓으로 마을을 지키다', W / 2, 126, 'body', PAL.paperHi, 'center', PAL.ink);
     const page = p => () => { Game.menu = {page: p, from: 'title'}; Game.state = 'pause'; resetSel(); };
     // 두 줄: 왼쪽 (시작하기, 무한 모드, 그리기 연습), 오른쪽 (기록, 진화 도감, 설정)

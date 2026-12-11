@@ -1,4 +1,4 @@
-# 그리기 서바이버 (talisman-survivor)
+# 일필봉인 (talisman-survivor)
 
 견습 봉인술사 서연이 붓으로 부적을 그려 요괴를 막는 픽셀아트 뱀서라이크입니다. 기획은 [design.md](design.md)에 있습니다.
 
@@ -108,7 +108,7 @@ design.md의 네 장면(프롤로그, 1막→2막, 2막→3막, 엔딩)이 그�
 
 ## 실행
 
-- **버전:** 타이틀 화면 왼쪽 아래에 나옵니다(`src/js/config.js`의 `GAME_VERSION`). 바뀐 내용을 올릴 때마다 함께 올립니다. 지금은 1.3.1입니다.
+- **버전:** 타이틀 화면 왼쪽 아래에 나옵니다(`src/js/config.js`의 `GAME_VERSION`). 바뀐 내용을 올릴 때마다 함께 올립니다. 지금은 1.3.2입니다.
 
 - **웹사이트:** GitHub Pages(main 브랜치, 루트)로 열면 `https://nak2onlee.github.io/talisman-survivor/` 에서 바로 할 수 있습니다. 맨 위 `index.html`이 빌드한 게임 파일(`dist/talisman-survivor.html`)로 넘겨 주고, 주소 뒤의 `?dev=…` 같은 값도 그대로 넘깁니다. main에 푸시하면 1~2분 뒤 사이트에 반영됩니다.
 
