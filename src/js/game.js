@@ -448,6 +448,7 @@ const Game = {
     const s = this.stroke; if (!s) return;
     this.stroke = null; Sfx.brushStop();
     const res = Recognizer.analyze(s.pts, this.recOpts());
+    if (Shoot.on) Shoot.fixRec(res);                 // 촬영 모드 자동 획: 의도한 모양으로 바로잡음
     if (this.debug) this.logStroke(s.pts, res);
     if (this.state === 'practice') { this.practiceResult(s.pts, res); return; }
     if (res.type === 'none') {                       // 클릭만 했거나 너무 짧은 선: 아무 일도 없으니 쓴 먹물을 돌려받음
@@ -665,6 +666,7 @@ const Game = {
     if (drawing && (this.previewT -= dt) <= 0) {
       this.previewT = 0.1;
       const res = this.stroke.pts.length > 3 ? Recognizer.analyze(this.stroke.pts, this.recOpts()) : null;
+      if (res && Shoot.on) Shoot.fixRec(res);
       this.preview = res ? Talismans.resolve(res, this.unlocked) : null;
     }
 

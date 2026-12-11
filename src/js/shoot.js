@@ -52,14 +52,22 @@ const Shoot = (() => {
   }
 
   // ---- 자동으로 그리기: 월드 좌표 점들을 dur초 동안 사람이 그리듯 (처음·끝은 천천히)
-  function draw(pts, dur, then) {
+  // expect: 의도한 모양 (circle·square·triangle). 닫힌 도형이 다른 닫힌 도형으로 읽히면 이것으로 바로잡음
+  function draw(pts, dur, then, expect) {
     const G = Game;
     if (G.stroke) G.cancelStroke();
     if (G.ink < G.inkMax() * 0.6) G.ink = G.inkMax();
     const p0 = pts[0], cx = Math.round(G.cam.x), cy = Math.round(G.cam.y);
     G.startStroke({x: p0.x - cx, y: p0.y - cy});
     if (!G.stroke) return;
-    auto = {pts, dur, t: 0, idx: 1, camX: G.stroke.camX, camY: G.stroke.camY, then};
+    auto = {pts, dur, t: 0, idx: 1, camX: G.stroke.camX, camY: G.stroke.camY, then, expect};
+  }
+  let expectNow = null;
+  // 자동 획의 인식 결과 바로잡기 (game.js의 그리는 중 미리보기와 finishStroke에서 부름): 원을 그렸는데 사각형(금줄)으로 읽히는 일이 없게
+  function fixRec(res) {
+    const want = auto ? auto.expect : expectNow;     // 그리는 중 미리보기에도 씀
+    if (!on || !want || !res || res.type === want) return;
+    if (res.closed && res.poly) res.type = want;
   }
   function stopAuto() { if (auto) { auto = null; if (Game.stroke) Game.cancelStroke(); } }
   function stepAuto(dt) {
@@ -77,8 +85,8 @@ const Shoot = (() => {
       auto.idx = target;
     }
     if (f >= 1) {
-      const then = auto.then; auto = null;
-      G.finishStroke();
+      const then = auto.then; expectNow = auto.expect || null; auto = null;
+      G.finishStroke(); expectNow = null;
       if (then) then();
     }
   }
@@ -369,7 +377,7 @@ const Shoot = (() => {
       if (!centroid() || centroid().n < 30) horde();
       when(() => nearest() <= 72, () => {
         const e = enclose();
-        draw(circlePts(body(), e.rx, e.ry, 1.05), 2.1, () => sealImpact(e));
+        draw(circlePts(body(), e.rx, e.ry, 1.05), 2.1, () => sealImpact(e), 'circle');
       }, 14);
     },
     3() {
@@ -419,7 +427,7 @@ const Shoot = (() => {
       const c = P(); cluster(ETYPE.SHELL, 8, c.x + 115, c.y, 28);
       after(1.2, () => {
         const m = centroid(ETYPE.SHELL); if (!m) return;
-        const s = 72; draw(polyPts([{x: m.x, y: m.y - s}, {x: m.x + s * 0.92, y: m.y + s * 0.55}, {x: m.x - s * 0.92, y: m.y + s * 0.55}], 16), 1.4);
+        const s = 72; draw(polyPts([{x: m.x, y: m.y - s}, {x: m.x + s * 0.92, y: m.y + s * 0.55}, {x: m.x - s * 0.92, y: m.y + s * 0.55}], 16), 1.4, null, 'triangle');
       });
     },
     6() {
@@ -430,7 +438,7 @@ const Shoot = (() => {
         const h = Boss.hitbox(), c = {x: h.cx + B.dirX * 45, y: h.cy + B.dirY * 45}, r = Math.max(h.rx, h.ry) + 28;
         draw(polyPts([{x: c.x - r, y: c.y - r}, {x: c.x + r, y: c.y - r}, {x: c.x + r, y: c.y + r}, {x: c.x - r, y: c.y + r}], 12), 0.9, () => {
           after(0.35, () => { if (!Boss.b) return; const h2 = Boss.hitbox(); draw(linePts({x: h2.cx - 90, y: h2.cy - 70}, {x: h2.cx + 90, y: h2.cy + 60}), 0.5); });
-        });
+        }, 'square');
       }, 12);
     },
     7() {
@@ -449,7 +457,7 @@ const Shoot = (() => {
           // 불길이 무리를 태우는 동안 두 번째 무리가 사방에서 몰려옴 → 마지막으로 대봉인이 크게 감싸 한꺼번에 봉인
           // (번개·수호 부적은 여기서 잠시 끔: 마지막 장면이 대봉인 하나로 또렷하게 보이게)
           after(0.4, () => { G.evo.raijin = false; G.abil.guard = 0; horde(70, 8, 1.8, true); });
-          after(0.6, () => when(() => nearest() <= 80, () => { const e = enclose(); draw(circlePts(body(), Math.min(e.rx, 230), Math.min(e.ry, 128), 1.05), 1.6); }, 4));   // 화면 안에 들어오는 크기
+          after(0.6, () => when(() => nearest() <= 80, () => { const e = enclose(); draw(circlePts(body(), Math.min(e.rx, 230), Math.min(e.ry, 128), 1.05), 1.6, null, 'circle'); }, 4));   // 화면 안에 들어오는 크기
         }));
       });
     },
@@ -462,7 +470,7 @@ const Shoot = (() => {
         if (k >= 3) return;
         after(k ? 1.2 : 1.4, () => {
           if (!Boss.b || Boss.b.phase !== 3) return;
-          draw(circlePts({x: Boss.b.x, y: Boss.b.y}, 64, 56), 1.6, () => seal(k + 1));
+          draw(circlePts({x: Boss.b.x, y: Boss.b.y}, 64, 56), 1.6, () => seal(k + 1), 'circle');
         });
       }
     },
@@ -483,5 +491,5 @@ const Shoot = (() => {
     Game.player.hp = Game.player.maxHp;
   }
 
-  return {toggle, scene, update, reset, drawFx, keepOut, frozen, get quietText() { return quietText; }, slowMul, darkness, get on() { return on; }, get drawing() { return !!auto; }};
+  return {toggle, scene, update, reset, drawFx, keepOut, frozen, fixRec, get quietText() { return quietText; }, slowMul, darkness, get on() { return on; }, get drawing() { return !!auto; }};
 })();

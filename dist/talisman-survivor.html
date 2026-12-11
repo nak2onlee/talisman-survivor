@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <!--
-일필봉인 — 빌드 2026-12-11T05:48:50.595Z
+일필봉인 — 빌드 2026-12-11T05:59:38.876Z
 
 이 파일에 들어 있는 갈무리(Galmuri) 폰트의 라이선스:
 Galmuri by quiple (Lee Minseo), SIL Open Font License 1.1
@@ -144,7 +144,7 @@ body {
    플레이 테스트하며 조정할 값은 전부 여기에 모아 둔다.
    거리 단위는 게임 화면 픽셀(640×360 기준), 시간 단위는 초.
    ========================================================================= */
-const GAME_VERSION = '1.6.1';      // 게임 버전: 바뀔 때마다 올림 (타이틀 왼쪽 아래에 표시)
+const GAME_VERSION = '1.6.2';      // 게임 버전: 바뀔 때마다 올림 (타이틀 왼쪽 아래에 표시)
 const W = 640, H = 360;            // 게임 화면 해상도
 const STEP = 1 / 60;               // 고정 업데이트 간격
 // 난이도: "시작하기"·"무한 모드"를 누르면 고름. 보통은 모두 1(그대로)
@@ -6432,14 +6432,22 @@ const Shoot = (() => {
   }
 
   // ---- 자동으로 그리기: 월드 좌표 점들을 dur초 동안 사람이 그리듯 (처음·끝은 천천히)
-  function draw(pts, dur, then) {
+  // expect: 의도한 모양 (circle·square·triangle). 닫힌 도형이 다른 닫힌 도형으로 읽히면 이것으로 바로잡음
+  function draw(pts, dur, then, expect) {
     const G = Game;
     if (G.stroke) G.cancelStroke();
     if (G.ink < G.inkMax() * 0.6) G.ink = G.inkMax();
     const p0 = pts[0], cx = Math.round(G.cam.x), cy = Math.round(G.cam.y);
     G.startStroke({x: p0.x - cx, y: p0.y - cy});
     if (!G.stroke) return;
-    auto = {pts, dur, t: 0, idx: 1, camX: G.stroke.camX, camY: G.stroke.camY, then};
+    auto = {pts, dur, t: 0, idx: 1, camX: G.stroke.camX, camY: G.stroke.camY, then, expect};
+  }
+  let expectNow = null;
+  // 자동 획의 인식 결과 바로잡기 (game.js의 그리는 중 미리보기와 finishStroke에서 부름): 원을 그렸는데 사각형(금줄)으로 읽히는 일이 없게
+  function fixRec(res) {
+    const want = auto ? auto.expect : expectNow;     // 그리는 중 미리보기에도 씀
+    if (!on || !want || !res || res.type === want) return;
+    if (res.closed && res.poly) res.type = want;
   }
   function stopAuto() { if (auto) { auto = null; if (Game.stroke) Game.cancelStroke(); } }
   function stepAuto(dt) {
@@ -6457,8 +6465,8 @@ const Shoot = (() => {
       auto.idx = target;
     }
     if (f >= 1) {
-      const then = auto.then; auto = null;
-      G.finishStroke();
+      const then = auto.then; expectNow = auto.expect || null; auto = null;
+      G.finishStroke(); expectNow = null;
       if (then) then();
     }
   }
@@ -6749,7 +6757,7 @@ const Shoot = (() => {
       if (!centroid() || centroid().n < 30) horde();
       when(() => nearest() <= 72, () => {
         const e = enclose();
-        draw(circlePts(body(), e.rx, e.ry, 1.05), 2.1, () => sealImpact(e));
+        draw(circlePts(body(), e.rx, e.ry, 1.05), 2.1, () => sealImpact(e), 'circle');
       }, 14);
     },
     3() {
@@ -6799,7 +6807,7 @@ const Shoot = (() => {
       const c = P(); cluster(ETYPE.SHELL, 8, c.x + 115, c.y, 28);
       after(1.2, () => {
         const m = centroid(ETYPE.SHELL); if (!m) return;
-        const s = 72; draw(polyPts([{x: m.x, y: m.y - s}, {x: m.x + s * 0.92, y: m.y + s * 0.55}, {x: m.x - s * 0.92, y: m.y + s * 0.55}], 16), 1.4);
+        const s = 72; draw(polyPts([{x: m.x, y: m.y - s}, {x: m.x + s * 0.92, y: m.y + s * 0.55}, {x: m.x - s * 0.92, y: m.y + s * 0.55}], 16), 1.4, null, 'triangle');
       });
     },
     6() {
@@ -6810,7 +6818,7 @@ const Shoot = (() => {
         const h = Boss.hitbox(), c = {x: h.cx + B.dirX * 45, y: h.cy + B.dirY * 45}, r = Math.max(h.rx, h.ry) + 28;
         draw(polyPts([{x: c.x - r, y: c.y - r}, {x: c.x + r, y: c.y - r}, {x: c.x + r, y: c.y + r}, {x: c.x - r, y: c.y + r}], 12), 0.9, () => {
           after(0.35, () => { if (!Boss.b) return; const h2 = Boss.hitbox(); draw(linePts({x: h2.cx - 90, y: h2.cy - 70}, {x: h2.cx + 90, y: h2.cy + 60}), 0.5); });
-        });
+        }, 'square');
       }, 12);
     },
     7() {
@@ -6829,7 +6837,7 @@ const Shoot = (() => {
           // 불길이 무리를 태우는 동안 두 번째 무리가 사방에서 몰려옴 → 마지막으로 대봉인이 크게 감싸 한꺼번에 봉인
           // (번개·수호 부적은 여기서 잠시 끔: 마지막 장면이 대봉인 하나로 또렷하게 보이게)
           after(0.4, () => { G.evo.raijin = false; G.abil.guard = 0; horde(70, 8, 1.8, true); });
-          after(0.6, () => when(() => nearest() <= 80, () => { const e = enclose(); draw(circlePts(body(), Math.min(e.rx, 230), Math.min(e.ry, 128), 1.05), 1.6); }, 4));   // 화면 안에 들어오는 크기
+          after(0.6, () => when(() => nearest() <= 80, () => { const e = enclose(); draw(circlePts(body(), Math.min(e.rx, 230), Math.min(e.ry, 128), 1.05), 1.6, null, 'circle'); }, 4));   // 화면 안에 들어오는 크기
         }));
       });
     },
@@ -6842,7 +6850,7 @@ const Shoot = (() => {
         if (k >= 3) return;
         after(k ? 1.2 : 1.4, () => {
           if (!Boss.b || Boss.b.phase !== 3) return;
-          draw(circlePts({x: Boss.b.x, y: Boss.b.y}, 64, 56), 1.6, () => seal(k + 1));
+          draw(circlePts({x: Boss.b.x, y: Boss.b.y}, 64, 56), 1.6, () => seal(k + 1), 'circle');
         });
       }
     },
@@ -6863,7 +6871,7 @@ const Shoot = (() => {
     Game.player.hp = Game.player.maxHp;
   }
 
-  return {toggle, scene, update, reset, drawFx, keepOut, frozen, get quietText() { return quietText; }, slowMul, darkness, get on() { return on; }, get drawing() { return !!auto; }};
+  return {toggle, scene, update, reset, drawFx, keepOut, frozen, fixRec, get quietText() { return quietText; }, slowMul, darkness, get on() { return on; }, get drawing() { return !!auto; }};
 })();
 
 /* ===== js/game.js ===== */
@@ -7317,6 +7325,7 @@ const Game = {
     const s = this.stroke; if (!s) return;
     this.stroke = null; Sfx.brushStop();
     const res = Recognizer.analyze(s.pts, this.recOpts());
+    if (Shoot.on) Shoot.fixRec(res);                 // 촬영 모드 자동 획: 의도한 모양으로 바로잡음
     if (this.debug) this.logStroke(s.pts, res);
     if (this.state === 'practice') { this.practiceResult(s.pts, res); return; }
     if (res.type === 'none') {                       // 클릭만 했거나 너무 짧은 선: 아무 일도 없으니 쓴 먹물을 돌려받음
@@ -7534,6 +7543,7 @@ const Game = {
     if (drawing && (this.previewT -= dt) <= 0) {
       this.previewT = 0.1;
       const res = this.stroke.pts.length > 3 ? Recognizer.analyze(this.stroke.pts, this.recOpts()) : null;
+      if (res && Shoot.on) Shoot.fixRec(res);
       this.preview = res ? Talismans.resolve(res, this.unlocked) : null;
     }
 
