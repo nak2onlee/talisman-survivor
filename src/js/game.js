@@ -219,6 +219,7 @@ const Game = {
     this.state = 'play';
     // 막의 음악은 여기서 처음부터 (소개 화면을 클릭·스페이스바로 넘긴 순간 = 사용자 입력이라 브라우저가 재생을 허락함)
     Music.request(this.musicKey(), true);
+    if (Shoot.on) { this.banner = null; return; }   // 촬영 모드: "1막 · 마을 어귀" 같은 제목 글자 없이
     if (this.act === ENDLESS) {
       this.banner = {text: '무한 모드 · 끝나지 않는 밤', sub: '얼마나 오래 버틸 수 있을까', t: 0, life: 3, color: PAL.U};
       return;
@@ -511,7 +512,7 @@ const Game = {
     const st = this.state;
     if (code === 'F2') { if (this.dev) this.debug = !this.debug; return; }
     if (code === 'KeyH' && this.dev) { this.hideDev = !this.hideDev; return; }
-    if (code === 'KeyC' && this.dev && st === 'play') { Shoot.toggle(); return; }   // 촬영 모드 켜고 끄기
+    if (code === 'KeyC' && this.dev && (st === 'play' || st === 'intro')) { Shoot.toggle(); return; }   // 촬영 모드 켜고 끄기 (부적 소개 화면에서 켜면 막 제목 글자 없이 시작)
     if (Shoot.on && st === 'play' && /^(Digit|Numpad)[0-8]$/.test(code)) { Shoot.scene(+code.slice(-1)); return; }   // 장면 연출   // 녹화용: 개발자 표시 숨기기/보이기 (개발자 모드에서만)
     if (st === 'title') {
       if (code === 'Space' || code === 'Enter' || code === 'NumpadEnter') { Sfx.ui(); UI.activate(); }
@@ -572,14 +573,15 @@ const Game = {
   },
   onPointerDown(p) {
     this.startTitleMusic();
+    if (Shoot.on && Shoot.drawing) return;           // 촬영 모드가 자동으로 그리는 중에는 실제 마우스를 무시 (획이 뒤섞이지 않게)
     if (this.state === 'play') this.startStroke(p);
     else if (this.state === 'practice') { if (!UI.click(p)) this.startStroke(p); }
     else if (this.state === 'story') Story.advance();
     else if (this.state === 'intro') this.beginPlay();
     else UI.click(p);
   },
-  onPointerMove(list) { if (this.stroke && (this.state === 'play' || this.state === 'practice')) this.extendStroke(list); },
-  onPointerUp() { if (this.stroke && (this.state === 'play' || this.state === 'practice')) this.finishStroke(); },
+  onPointerMove(list) { if (Shoot.on && Shoot.drawing) return; if (this.stroke && (this.state === 'play' || this.state === 'practice')) this.extendStroke(list); },
+  onPointerUp() { if (Shoot.on && Shoot.drawing) return; if (this.stroke && (this.state === 'play' || this.state === 'practice')) this.finishStroke(); },
   onBlur() { if (this.state === 'play' || this.state === 'levelup') this.openPause(); },
 
   // ---------- 업데이트

@@ -115,23 +115,42 @@ const Shoot = (() => {
   const ARRIVE = 4.0;          // 1번: 시작부터 모든 무리가 주인공 곁에 닿기까지 (초)
   const STAGGER = 0.12;        //      무리가 차례로 나타나는 간격
   const MIN_R = 50;            // 요괴가 들어오지 못하는 주인공 둘레 (게임 화면 픽셀)
-  function horde(total = 100, groups = 10) {
+  // arrive: 모든 무리가 닿기까지 걸리는 시간, small: 작은 요괴만 (잡귀·떼거리 섞어서, 거대 요괴 없이)
+  function horde(total = 100, groups = 10, arrive = ARRIVE, small = false) {
     const c = P(), a0 = rand(0, TAU), per = Math.round(total / groups);
     for (let g = 0; g < groups; g++) {
       after(g * STAGGER, () => {
         const a = a0 + g / groups * TAU + rand(-0.18, 0.18);
         const gx = c.x + Math.cos(a) * rand(350, 400), gy = c.y + Math.sin(a) * rand(225, 255);   // 화면 바로 바깥
         for (let k = 0; k < per; k++) {
-          const giant = g % 3 === 1 && k === 0;                            // 무리 몇 개에 거대 요괴 하나씩
+          const giant = !small && g % 3 === 1 && k === 0;                  // 무리 몇 개에 거대 요괴 하나씩
           const r = Math.sqrt(Math.random()) * (giant ? 10 : 26), b = Math.random() * TAU;
-          const i = Game.spawnEnemy(giant ? ETYPE.GIANT : ETYPE.JABGWI, gx + Math.cos(b) * r, gy + Math.sin(b) * r);
+          const type = giant ? ETYPE.GIANT : small && k % 2 ? ETYPE.SWARM : ETYPE.JABGWI;
+          const i = Game.spawnEnemy(type, gx + Math.cos(b) * r, gy + Math.sin(b) * r);
           if (i < 0) continue;
           // 광고용: 어느 방향에서 오든 거의 같은 때에 도착하게 거리에 맞춘 속도 (멈추지 않고 계속 조여 옴)
           const d = Math.hypot(EN.x[i] - c.x, EN.y[i] - c.y);
-          EN.sp[i] = d / (ARRIVE - g * STAGGER) * rand(0.96, 1.04);       // 늦게 나온 무리는 그만큼 빠르게 → 사방에서 한꺼번에 조여 옴
+          EN.sp[i] = d / (arrive - g * STAGGER) * rand(0.96, 1.04);       // 늦게 나온 무리는 그만큼 빠르게 → 사방에서 한꺼번에 조여 옴
           if (giant) EN.hp[i] = EN.maxHp[i] = 8;                           // 봉인진 한 번에 봉인되게
         }
       });
+    }
+  }
+  // 7번: 작은 요괴가 화면 밖 사방에서 들어와 화면 곳곳의 자리에 멈춰 화면을 채움 (travel초 동안)
+  // 자리에 닿는 시각을 EN.stT에 적어 두고, 그때 멈춤 (SHOOT_TAG2)
+  const SHOOT_TAG2 = 59002;
+  function fillScreen(n, travel) {
+    const c = body(), cam = Game.cam;
+    for (let k = 0; k < n; k++) {
+      let tx, ty;
+      do { tx = cam.x + rand(24, W - 24); ty = cam.y + rand(30, H - 20); } while (Math.hypot(tx - c.x, ty - c.y) < 70);   // 주인공 둘레는 비움
+      const a = Math.atan2(ty - c.y, tx - c.x) + rand(-0.3, 0.3);          // 주인공에서 그 자리 쪽 방향의 화면 밖에서 출발
+      const sx = c.x + Math.cos(a) * rand(360, 420), sy = c.y + Math.sin(a) * rand(230, 270);
+      const i = Game.spawnEnemy(k % 2 ? ETYPE.SWARM : ETYPE.JABGWI, sx, sy);
+      if (i < 0) continue;
+      const dx = tx - sx, dy = ty - sy, d = Math.hypot(dx, dy) || 1, T = travel * rand(0.85, 1);
+      EN.tag[i] = SHOOT_TAG2; EN.mode[i] = MODE.MARCH; EN.dirX[i] = dx / d; EN.dirY[i] = dy / d; EN.sp[i] = d / T; EN.life[i] = 60; EN.stT[i] = clock + T;
+      herdOn = true;
     }
   }
   // 가장 가까운 요괴까지 거리 (주인공 몸 가운데에서)
@@ -241,7 +260,11 @@ const Shoot = (() => {
   // 매 프레임: 자리에 닿은 요괴는 멈추고 제자리에서 살짝 꿈틀거림
   function stepHerd() {
     if (!herdOn) return;
-    for (let i = 0; i < EN.n; i++) if (!EN.dead[i] && EN.tag[i] === SHOOT_TAG && EN.sp[i] > 0 && EN.x[i] <= EN.stT[i]) EN.sp[i] = 0;
+    for (let i = 0; i < EN.n; i++) {
+      if (EN.dead[i] || EN.sp[i] <= 0) continue;
+      if (EN.tag[i] === SHOOT_TAG && EN.x[i] <= EN.stT[i]) EN.sp[i] = 0;
+      else if (EN.tag[i] === SHOOT_TAG2 && clock >= EN.stT[i]) { EN.sp[i] = 0; EN.mode[i] = MODE.CHASE; }   // 자리에 닿으면 그 자리에 멈춤
+    }
   }
   // 지그재그가 끝난 순간: 선 전체를 따라 큰 번개, 맞은 요괴마다 작은 스파크, "뇌부 ×N"은 무리 위쪽에
   function thunderImpact(h, topY) {
@@ -411,14 +434,24 @@ const Shoot = (() => {
       }, 12);
     },
     7() {
+      // 처음에는 능력 없이: 작은 요괴 120마리가 화면 밖 사방에서 약 2초 만에 몰려와 화면을 채움
       const G = Game;
-      for (const a of ABILITIES) G.abil[a.id] = isFinite(abilMax(a)) ? abilMax(a) : 5;
-      for (const e of EVOLUTIONS) G.evo[e.id] = true;
-      ring(50, 140); const c = P(); cluster(ETYPE.SWARM, 14, c.x - 150, c.y - 40, 30); cluster(ETYPE.SWARM, 14, c.x + 150, c.y + 40, 30);
-      after(2.4, () => draw(circlePts(body(), 150, 110), 1.8, () => {
-        after(0.8, () => { ring(40, 170); });
-        after(2.2, () => draw(linePts({x: P().x - 170, y: P().y + 40}, {x: P().x + 170, y: P().y - 50}), 0.6));
-      }));
+      for (const a of ABILITIES) G.abil[a.id] = 0;
+      G.evo = {};
+      fillScreen(120, 2.0);
+      // 다 몰려오면 모든 능력·진화가 한꺼번에 켜짐 → 수호 부적이 돌고 뇌신 부적 번개가 떨어짐
+      after(2.4, () => {
+        for (const a of ABILITIES) G.abil[a.id] = isFinite(abilMax(a)) ? abilMax(a) : 5;
+        G.abil.splash = 0;                                 // 먹물 터짐은 빼서, 진화 효과(뇌신 부적·화염 먹·대봉인)가 차례로 쓸어버리는 게 보이게
+        for (const e of EVOLUTIONS) G.evo[e.id] = true;
+        // 화염 먹: 무리를 가로지르는 일필이 불길로 타오름
+        after(0.9, () => draw(linePts({x: P().x - 290, y: P().y + 70}, {x: P().x + 290, y: P().y - 100}), 0.6, () => {
+          // 불길이 무리를 태우는 동안 두 번째 무리가 사방에서 몰려옴 → 마지막으로 대봉인이 크게 감싸 한꺼번에 봉인
+          // (번개·수호 부적은 여기서 잠시 끔: 마지막 장면이 대봉인 하나로 또렷하게 보이게)
+          after(0.4, () => { G.evo.raijin = false; G.abil.guard = 0; horde(70, 8, 1.8, true); });
+          after(0.6, () => when(() => nearest() <= 80, () => { const e = enclose(); draw(circlePts(body(), Math.min(e.rx, 230), Math.min(e.ry, 128), 1.05), 1.6); }, 4));   // 화면 안에 들어오는 크기
+        }));
+      });
     },
     8() {
       const G = Game;
