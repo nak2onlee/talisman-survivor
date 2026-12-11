@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <!--
-일필봉인 — 빌드 2026-12-11T02:12:15.468Z
+일필봉인 — 빌드 2026-12-11T04:10:33.545Z
 
 이 파일에 들어 있는 갈무리(Galmuri) 폰트의 라이선스:
 Galmuri by quiple (Lee Minseo), SIL Open Font License 1.1
@@ -144,7 +144,7 @@ body {
    플레이 테스트하며 조정할 값은 전부 여기에 모아 둔다.
    거리 단위는 게임 화면 픽셀(640×360 기준), 시간 단위는 초.
    ========================================================================= */
-const GAME_VERSION = '1.3.2';      // 게임 버전: 바뀔 때마다 올림 (타이틀 왼쪽 아래에 표시)
+const GAME_VERSION = '1.4.0';      // 게임 버전: 바뀔 때마다 올림 (타이틀 왼쪽 아래에 표시)
 const W = 640, H = 360;            // 게임 화면 해상도
 const STEP = 1 / 60;               // 고정 업데이트 간격
 // 난이도: "시작하기"·"무한 모드"를 누르면 고름. 보통은 모두 1(그대로)
@@ -5574,7 +5574,7 @@ const UI = (() => {
     drawText(g, G.act === ENDLESS ? `무한 ${fmtTime(G.t)}` : fmtTime(G.globalT()), W / 2, 7, 'body', PAL.cream, 'center', PAL.ink);
     if (G.diff === 'easy') drawText(g, '쉬움', W / 2, 22, 'small', PAL.soul, 'center', PAL.ink);
     drawText(g, `처치 ${G.kills}`, W - 6, 7, 'small', PAL.cream, 'right', PAL.ink);
-    if (G.god) drawText(g, '무적', W - 6, 19, 'small', PAL.gold, 'right', PAL.ink);
+    if (G.god && !G.hideDev) drawText(g, '무적', W - 6, 19, 'small', PAL.gold, 'right', PAL.ink);
     Boss.drawHud(g);
     Events.drawHud(g);
     // 큰 안내 문구 (막 제목, 보스 등장)
@@ -5659,7 +5659,7 @@ const UI = (() => {
     drawText(g, Input.touch ? '화면 왼쪽을 눌러 이동 · 오른쪽에 손가락으로 그려서 부적 발동' : 'WASD 이동 · 마우스 왼쪽 버튼을 누른 채 그려서 부적 발동', W / 2, 290, 'small', PAL.paperHi, 'center', PAL.ink);
     drawText(g, 'Galmuri by quiple, SIL Open Font License 1.1', W / 2, H - 14, 'small', PAL.paper2, 'center');
     drawText(g, `v${GAME_VERSION}`, 6, H - 14, 'small', PAL.paper2, 'left');
-    if (Game.dev) drawText(g, '개발자 모드', W - 6, H - 14, 'small', PAL.red3, 'right');
+    if (Game.dev && !Game.hideDev) drawText(g, '개발자 모드', W - 6, H - 14, 'small', PAL.red3, 'right');
   }
 
   // ---------- 부적 해금 안내 (막 시작)
@@ -6333,7 +6333,8 @@ const Game = {
   menu: {page: 'main', from: 'play'},
   settings: {sfx: 8, bgm: 4, lenient: false},   // 기본: 효과음 80%, 배경음 40%
   diff: 'normal',          // 난이도 (DIFFICULTY의 키)
-  dev: false, debug: false, god: false, lastRec: null, debugLog: [],
+  dev: false, debug: false,
+  hideDev: false,          // 광고 영상 녹화용: H로 개발자 표시(무적·개발자 모드·디버그 화면·오류 문구)를 숨김 god: false, lastRec: null, debugLog: [],
   strokeLayer: null,
   previewT: 0, preview: null,
 
@@ -6780,6 +6781,7 @@ const Game = {
     this.startTitleMusic();
     const st = this.state;
     if (code === 'F2') { if (this.dev) this.debug = !this.debug; return; }
+    if (code === 'KeyH' && this.dev) { this.hideDev = !this.hideDev; return; }   // 녹화용: 개발자 표시 숨기기/보이기 (개발자 모드에서만)
     if (st === 'title') {
       if (code === 'Space' || code === 'Enter' || code === 'NumpadEnter') { Sfx.ui(); UI.activate(); }
       else UI.navKey(code);
@@ -6824,7 +6826,8 @@ const Game = {
     if (code === 'KeyN' && !this.bossDefeated) {      // 이 막 바로 끝내기
       if (Boss.alive()) Boss.debugKill(); else { this.bossSpawned = true; this.onBossDefeated(); }
     }
-    if (code === 'KeyG') { this.god = !this.god; UI.cursorMsg(this.god ? '무적 켬' : '무적 끔', PAL.gold); }
+    const devMsg = (t, c) => { if (!this.hideDev) UI.cursorMsg(t, c); };   // 녹화 중에는 시험용 키 안내도 숨김
+    if (code === 'KeyG') { this.god = !this.god; devMsg(this.god ? '무적 켬' : '무적 끔', PAL.gold); }
     if (code === 'KeyL') this.exportDebugLog();
     if (code === 'KeyI') this.ink = this.inkMax();
     if (code === 'KeyV') Events.start(['parade', 'goblin', 'challenge'][(this._evK = ((this._evK ?? -1) + 1) % 3)]);   // 돌발 사건 차례로
@@ -6832,8 +6835,8 @@ const Game = {
     if (code === 'KeyE') {                           // 다음 진화 재료를 최대로 + 레벨업 (진화 카드 확인용)
       const e = EVOLUTIONS.find(v => !this.evo[v.id] && v.needs.every(n => {
         const a = ABILITIES.find(x => x.id === n); return !a.needs || this.unlocked.includes(a.needs); }));
-      if (e) { for (const n of e.needs) this.abil[n] = ABIL_MAX; this.pendingLevels++; this.level++; UI.cursorMsg(`${e.name} 재료 최대`, PAL.gold); }
-      else UI.cursorMsg('이 막에서 얻을 진화가 없음', PAL.gold);
+      if (e) { for (const n of e.needs) this.abil[n] = ABIL_MAX; this.pendingLevels++; this.level++; devMsg(`${e.name} 재료 최대`, PAL.gold); }
+      else devMsg('이 막에서 얻을 진화가 없음', PAL.gold);
     }
   },
   onPointerDown(p) {
@@ -6978,8 +6981,8 @@ const Game = {
     Background.drawVignette(g);
     if (st === 'play' || st === 'levelup' || st === 'pause') UI.drawPointers(g, cx, cy, this.realTime);   // 약초·보물 화살표
     FX.drawTexts(g, cx, cy);
-    if (this.debug) UI.drawDebug(g, cx, cy);
-    if (this.dev && this.lastError) drawText(g, `오류: ${this.lastError.msg} (${this.lastError.where})`.slice(0, 90), 4, H - 12, 'small', PAL.red3, 'left', PAL.ink);
+    if (this.debug && !this.hideDev) UI.drawDebug(g, cx, cy);
+    if (this.dev && !this.hideDev && this.lastError) drawText(g, `오류: ${this.lastError.msg} (${this.lastError.where})`.slice(0, 90), 4, H - 12, 'small', PAL.red3, 'left', PAL.ink);
     if (FX.S.flash > 0) { g.globalAlpha = Math.min(0.35, FX.S.flash); g.fillStyle = FX.S.flashColor; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
     if (st !== 'intro') UI.drawHud(g);
     UI.drawOverlay(g);
