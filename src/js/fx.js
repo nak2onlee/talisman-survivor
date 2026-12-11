@@ -7,6 +7,34 @@ const FX = (() => {
   const parts = makePool(1400, () => ({x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, color: '#000', size: 1, grav: 0, drag: 0.9}));
   const texts = makePool(48, () => ({x: 0, y: 0, vy: 0, life: 0, max: 1, text: '', font: 'small', color: '#fff', shadow: null}));
   const S = {shake: 0, flash: 0, flashColor: PAL.red};
+  // 일필에 베인 요괴의 두 동강 조각 (오브젝트 풀, 최대 32마리분 — 넘치면 가장 오래된 것을 덮어씀)
+  // 한 프레임에 새로 만드는 수도 HALVE_PER_FRAME까지 (한꺼번에 수십 마리를 베어도 느려지지 않게. 나머지는 원래대로 먹으로만 흩어짐)
+  const HALVE_PER_FRAME = 10;
+  let halveBudget = HALVE_PER_FRAME;
+  const cuts = makePool(32, () => ({name: '', frame: 0, x: 0, y: 0, ux: 1, uy: 0, flip: false, sc: 1, t: 0, life: 0.5}));
+  // 뇌부에 맞은 요괴의 작은 번개 스파크 (오브젝트 풀, 최대 120개). 세 갈래 × 꺾인 점 2개를 미리 만든 배열에 담음
+  const sparks = makePool(120, () => ({x: 0, y: 0, t: 0, life: 0.22, v: 0}));
+  // 스파크 모양 8가지를 처음 한 번만 그려 두고 붙여 씀 (매 프레임 픽셀을 찍지 않게)
+  let sparkImgs = null;
+  function buildSparks() {
+    sparkImgs = [];
+    for (let v = 0; v < 8; v++) {
+      const c = makeCanvas(32, 32), g = c.getContext('2d');
+      for (const [col, sz] of [[PAL.J, 2], [PAL.white, 1]]) {
+        g.fillStyle = col;
+        const rnd = seeded(v * 131 + 7);
+        for (let k = 0; k < 3; k++) {
+          const a = (k / 3 + rnd() * 0.25) * TAU, L = 7 + rnd() * 7;
+          const pts = [[0, 0], [Math.cos(a) * L * 0.5 + (rnd() - 0.5) * 5, Math.sin(a) * L * 0.5 + (rnd() - 0.5) * 5], [Math.cos(a) * L, Math.sin(a) * L]];
+          for (let q = 1; q < 3; q++) {
+            const [ax, ay] = pts[q - 1], [bx, by] = pts[q], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay)));
+            for (let m = 0; m <= n; m++) g.fillRect(Math.round(16 + ax + (bx - ax) * m / n), Math.round(16 + ay + (by - ay) * m / n), sz, sz);
+          }
+        }
+      }
+      sparkImgs.push(c);
+    }
+  }
 
   function particle(x, y, vx, vy, life, color, size = 1, grav = 0, drag = 0.9) {
     const p = parts.get();
@@ -50,7 +78,22 @@ const FX = (() => {
   function shake(v) { S.shake = Math.max(S.shake, v); }
   function flash(v, color = PAL.red) { S.flash = Math.max(S.flash, v); S.flashColor = color; }
 
+  // ---- 두 동강: 요괴 그림(name의 frame번째 칸)을 선 방향(ux,uy) 기준으로 갈라 양쪽으로 미끄러지며 사라지게
+  function halve(name, frame, x, y, ux, uy, flip, sc = 1, big = false) {
+    if (!SPR[name] || (halveBudget <= 0 && !big)) return;   // 큰 요괴는 언제나
+    halveBudget--;
+    const c = cuts.get();
+    Object.assign(c, {name, frame, x, y, ux, uy, flip, sc, t: 0, life: 0.5});
+  }
+  // ---- 번개 스파크: (x, y)에서 세 갈래로 짧게 꺾인 선 (delay초 뒤 번쩍)
+  function spark(x, y, delay = 0) {
+    const s = sparks.get();
+    s.x = x; s.y = y; s.t = -delay; s.life = 0.22; s.v = (Math.random() * 8) | 0;
+  }
   function update(dt, realDt) {
+    halveBudget = HALVE_PER_FRAME;
+    for (const c of cuts.items) { if (!c.alive) continue; c.t += dt; if (c.t >= c.life) c.alive = false; }
+    for (const s of sparks.items) { if (!s.alive) continue; s.t += dt; if (s.t >= s.life) s.alive = false; }
     for (const p of parts.items) {
       if (!p.alive) continue;
       p.life -= dt; if (p.life <= 0) { p.alive = false; continue; }
@@ -68,6 +111,41 @@ const FX = (() => {
     S.shake = Math.max(0, S.shake - realDt * 30);
     S.flash = Math.max(0, S.flash - realDt);
   }
+  // 두 동강 조각 (요괴 위에, 파티클 아래에 그림)
+  function drawCuts(g, cx, cy) {
+    for (const c of cuts.items) {
+      if (!c.alive) continue;
+      const S2 = SPR[c.name], spec = S2.spec, f = c.t / c.life, ease = 1 - (1 - f) * (1 - f);
+      const w = spec.w * c.sc, h = spec.h * c.sc, x = c.x - cx, y = c.y - cy;
+      if (x < -w || y < -h || x > W + w || y > H + h) continue;
+      const nx = -c.uy, ny = c.ux, slide = ease * (10 + w * 0.25), R = Math.max(w, h);
+      g.globalAlpha = Math.max(0, 1 - f * f);
+      for (const s of [-1, 1]) {
+        g.save();
+        g.beginPath();                                   // 선 한쪽 반평면으로 자름
+        g.moveTo(x - c.ux * R, y - c.uy * R); g.lineTo(x + c.ux * R, y + c.uy * R);
+        g.lineTo(x + c.ux * R + nx * s * R, y + c.uy * R + ny * s * R); g.lineTo(x - c.ux * R + nx * s * R, y - c.uy * R + ny * s * R);
+        g.closePath(); g.clip();
+        const ox = c.ux * s * slide + nx * s * ease * 3, oy = c.uy * s * slide + ny * s * ease * 3 + ease * ease * 6;   // 서로 반대로 미끄러지며 살짝 떨어짐
+        g.translate(Math.round(x + ox), Math.round(y + oy));
+        if (c.flip) g.scale(-1, 1);
+        g.drawImage(S2.sheet, c.frame * spec.w, 0, spec.w, spec.h, Math.round(-w / 2), Math.round(-h / 2), Math.round(w), Math.round(h));
+        g.restore();
+      }
+      g.globalAlpha = 1;
+    }
+  }
+  // 번개 스파크: 미리 그려 둔 모양(흰 심 + 노란 테두리)을 붙임
+  function drawSparks(g, cx, cy) {
+    for (const s of sparks.items) {
+      if (!s.alive || s.t < 0) continue;
+      if (s.t > s.life * 0.6 && ((s.t * 40) | 0) % 2) continue;   // 사라질 때 깜빡임
+      const x0 = Math.round(s.x - cx), y0 = Math.round(s.y - cy);
+      if (x0 < -20 || y0 < -20 || x0 > W + 20 || y0 > H + 20) continue;
+      if (!sparkImgs) buildSparks();
+      g.drawImage(sparkImgs[s.v], x0 - 16, y0 - 16);
+    }
+  }
   function drawParticles(g, cx, cy) {
     for (const p of parts.items) {
       if (!p.alive) continue;
@@ -83,6 +161,7 @@ const FX = (() => {
       drawText(g, t.text, t.x - cx, t.y - cy, t.font, t.color, 'center', t.shadow);
     }
   }
-  function clear() { parts.clear(); texts.clear(); S.shake = 0; S.flash = 0; }
-  return {particle, burst, inkScatter, alongLine, text, damage, shake, flash, update, drawParticles, drawTexts, clear, S};
+  function clear() { parts.clear(); texts.clear(); cuts.clear(); sparks.clear(); S.shake = 0; S.flash = 0; }
+  const __count = () => ({cuts: cuts.items.filter(c => c.alive).length, sparks: sparks.items.filter(s => s.alive).length});   // 시험용
+  return {particle, burst, inkScatter, alongLine, text, damage, shake, flash, halve, spark, __count, update, drawCuts, drawSparks, drawParticles, drawTexts, clear, S};
 })();

@@ -709,6 +709,8 @@ const Game = {
     Talismans.drawGuard(g, cx, cy, this.time);
     Talismans.drawEffects(g, cx, cy);
     if (Shoot.on) Shoot.drawFx(g, cx, cy);
+    FX.drawCuts(g, cx, cy);                          // 일필 두 동강 조각
+    FX.drawSparks(g, cx, cy);                        // 뇌부 스파크
     FX.drawParticles(g, cx, cy);
     Boss.drawOver(g, cx, cy, this.realTime);
     if (this.stroke) this.drawStroke(g, ox, oy);

@@ -176,6 +176,23 @@ const Talismans = (() => {
     }
   }
 
+  // ---- 보이는 효과만 (수치에는 영향 없음)
+  // 촬영 모드 장면이 자기 연출을 따로 할 때는 겹치지 않게 끔
+  const quietFx = () => typeof Shoot !== 'undefined' && Shoot.on && Shoot.quietText;
+  // 일필에 쓰러진 요괴: 가장 가까운 선 조각의 방향으로 두 동강
+  function halveFx(i, line) {
+    if (quietFx()) return;
+    const x = EN.x[i], y = EN.y[i];
+    let best = 1e9, ux = 1, uy = 0;
+    for (let k = 1; k < line.length; k++) {
+      const a = line[k - 1], b = line[k], dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy || 1;
+      const t = clamp(((x - a.x) * dx + (y - a.y) * dy) / L2, 0, 1), ex = x - a.x - t * dx, ey = y - a.y - t * dy, d = ex * ex + ey * ey;
+      if (d < best) { best = d; const L = Math.sqrt(L2); ux = dx / L; uy = dy / L; }
+    }
+    const flip = EN.mode[i] === MODE.MARCH ? EN.dirX[i] < 0 : x > Game.player.x;   // 그릴 때와 같은 방향
+    FX.halve(ETYPE_NAME[EN.type[i]], 0, x, y, ux, uy, flip, EN.sc[i] || 1, EN.type[i] === ETYPE.GIANT);
+  }
+
   // ---- 일필: 선에 닿은 요괴에게 피해
   function castSlash(pts) {
     const line = simplify(pts, 3);
@@ -194,6 +211,7 @@ const Talismans = (() => {
         hits++;
         const giant = EN.type[i] === ETYPE.GIANT;
         if (!hurtEnemy(i, dmg * (giant ? CFG.talisman.slashGiantMul : 1), giant ? PAL.gold : PAL.white)) knock(i, P.x, P.y, 90);
+        else halveFx(i, line);                  // 보이는 효과만: 쓰러지면 두 동강
       } else if (wave && d < width + wave + r) {
         hits++;
         if (!hurtEnemy(i, waveDmg, PAL.cream)) knock(i, P.x, P.y, 140);
@@ -313,6 +331,7 @@ const Talismans = (() => {
       if (x < bb.x0 || x > bb.x1 || y < bb.y0 || y > bb.y1 || EN.dead[i]) continue;
       if (distToPolyline(x, y, line) < width + EN.r[i]) {
         hitList.push(i);
+        if (!quietFx()) FX.spark(x, y - 4, Math.random() * 0.06);   // 보이는 효과만: 맞은 요괴마다 작은 번개 스파크
         if (!hurtEnemy(i, dmg, PAL.J)) { EN.shock[i] = CFG.talisman.thunderShock; EN.interrupt(i); }
       }
     }
@@ -341,6 +360,7 @@ const Talismans = (() => {
           done.add(best);
           const to = {x: EN.x[best], y: EN.y[best]};
           effects.push({kind: 'bolt', age: -k * 0.05, life: 0.35, imgs: boltImgs(jagged(from, to, 6, 4), Math.max(1, thick - 1))});
+          if (!quietFx()) FX.spark(EN.x[best], EN.y[best] - 4, 0.04 + k * 0.05);
           if (!hurtEnemy(best, cdmg, PAL.J)) EN.shock[best] = CFG.talisman.thunderShock;
           hits++;
           from = to;
@@ -532,7 +552,7 @@ const Talismans = (() => {
     for (let i = 0; i < EN.n; i++) {
       const x = EN.x[i], y = EN.y[i];
       if (x < bb.x0 || x > bb.x1 || y < bb.y0 || y > bb.y1 || EN.dead[i]) continue;
-      if (distToPolyline(x, y, e.line) < e.width + EN.r[i]) hurtEnemy(i, e.dmg * (EN.type[i] === ETYPE.GIANT ? CFG.talisman.slashGiantMul : 1), PAL.soul);
+      if (distToPolyline(x, y, e.line) < e.width + EN.r[i] && hurtEnemy(i, e.dmg * (EN.type[i] === ETYPE.GIANT ? CFG.talisman.slashGiantMul : 1), PAL.soul)) halveFx(i, e.line);
     }
     if (Boss.hittable() && Boss.lineHit(e.line, e.width)) Boss.hurt(e.dmg);
     const size = brushSize();
