@@ -112,10 +112,13 @@ const Shoot = (() => {
   }
 
   // ---- 1번: 화면 밖 사방에서 여러 무리가 시간차로 몰려옴 (잡귀 위주 + 거대 요괴 몇)
+  const ARRIVE = 4.0;          // 1번: 시작부터 모든 무리가 주인공 곁에 닿기까지 (초)
+  const STAGGER = 0.12;        //      무리가 차례로 나타나는 간격
+  const MIN_R = 50;            // 요괴가 들어오지 못하는 주인공 둘레 (게임 화면 픽셀)
   function horde(total = 100, groups = 10) {
     const c = P(), a0 = rand(0, TAU), per = Math.round(total / groups);
     for (let g = 0; g < groups; g++) {
-      after(g * 0.22, () => {
+      after(g * STAGGER, () => {
         const a = a0 + g / groups * TAU + rand(-0.18, 0.18);
         const gx = c.x + Math.cos(a) * rand(350, 400), gy = c.y + Math.sin(a) * rand(225, 255);   // 화면 바로 바깥
         for (let k = 0; k < per; k++) {
@@ -123,26 +126,35 @@ const Shoot = (() => {
           const r = Math.sqrt(Math.random()) * (giant ? 10 : 26), b = Math.random() * TAU;
           const i = Game.spawnEnemy(giant ? ETYPE.GIANT : ETYPE.JABGWI, gx + Math.cos(b) * r, gy + Math.sin(b) * r);
           if (i < 0) continue;
-          EN.sp[i] *= giant ? 2.6 : 2.2;                                   // 광고용: 빨리 몰려옴 (멈추지 않고 계속 조여 옴)
+          // 광고용: 어느 방향에서 오든 거의 같은 때에 도착하게 거리에 맞춘 속도 (멈추지 않고 계속 조여 옴)
+          const d = Math.hypot(EN.x[i] - c.x, EN.y[i] - c.y);
+          EN.sp[i] = d / (ARRIVE - g * STAGGER) * rand(0.96, 1.04);       // 늦게 나온 무리는 그만큼 빠르게 → 사방에서 한꺼번에 조여 옴
           if (giant) EN.hp[i] = EN.maxHp[i] = 8;                           // 봉인진 한 번에 봉인되게
         }
       });
     }
   }
-  // 거의 다 모였나: 요괴의 85%가 주인공 둘레 135px 안
-  function gathered() {
-    const c = body(); let n = 0, near = 0;
-    for (let i = 0; i < EN.n; i++) if (!EN.dead[i]) { n++; if (Math.hypot(EN.x[i] - c.x, (EN.y[i] - c.y) * 1.2) < 135) near++; }
-    return n >= 30 && near / n >= 0.85;
+  // 가장 가까운 요괴까지 거리 (주인공 몸 가운데에서)
+  function nearest() {
+    const c = body(); let best = Infinity;
+    for (let i = 0; i < EN.n; i++) if (!EN.dead[i]) best = Math.min(best, Math.hypot(EN.x[i] - c.x, EN.y[i] - c.y));
+    return best;
   }
-  // 요괴의 96%를 감싸는 타원 (가로로 조금 길게)
+  // 요괴 무리 전체를 넉넉히 감싸는 타원 (가로로 조금 길게, 화면 안쪽으로)
   function enclose() {
-    const c = body(), q = 1.25, es = [];
-    for (let i = 0; i < EN.n; i++) if (!EN.dead[i]) es.push(Math.hypot((EN.x[i] - c.x) / q, EN.y[i] - c.y) + EN.r[i]);
-    es.sort((a, b) => a - b);
-    const E = es.length ? es[Math.min(es.length - 1, Math.floor(es.length * 0.96))] : 80;
-    const ry = clamp(E + 22, 70, 150);
-    return {rx: ry * q, ry, c};
+    const c = body(), q = 1.3; let E = 0;
+    for (let i = 0; i < EN.n; i++) if (!EN.dead[i]) E = Math.max(E, Math.hypot((EN.x[i] - c.x) / q, EN.y[i] - c.y) + EN.r[i]);
+    const ry = clamp(E + 30, 80, 168);
+    return {rx: Math.min(ry * q, 300), ry, c};
+  }
+  // 요괴가 주인공 둘레 MIN_R 안으로 못 들어오게 밀어냄 (그 거리에서 서로 밀치며 꿈틀거림)
+  function keepOut() {
+    const c = body();
+    for (let i = 0; i < EN.n; i++) {
+      if (EN.dead[i]) continue;
+      const m = MIN_R + Math.max(0, EN.r[i] - 6), dx = EN.x[i] - c.x, dy = EN.y[i] - c.y, d = Math.hypot(dx, dy);
+      if (d < m) { const k = d > 0.01 ? m / d : 1; EN.x[i] = c.x + (d > 0.01 ? dx * k : m); EN.y[i] = c.y + (d > 0.01 ? dy * k : 0); }
+    }
   }
   // 원이 닫히는 순간: 크게 흔들림 + 짧은 흰 번쩍임 + 바깥으로 퍼지는 충격파 고리 + 먹 파편
   function sealImpact(e) {
@@ -173,7 +185,7 @@ const Shoot = (() => {
   }
   function stepFx(dt) { for (const e of fx) e.t += dt; fx = fx.filter(e => e.t < e.life); }
   // 그리는 동안 감속·어두워짐: 촬영 모드에서 자동으로 그릴 때는 더 확실하게
-  const slowMul = () => 0.12, darkness = () => 0.5;
+  const slowMul = () => 0.04, darkness = () => 0.5;   // 거의 멈춘 것처럼
 
   // ---- 요괴 부르기
   function ring(n = 40, R = 150) {
@@ -194,7 +206,7 @@ const Shoot = (() => {
     2() {
       // 포위가 없으면 먼저 부르고, 요괴가 충분히 가까이 모이면 그 무리를 감싸는 큰 봉인진을 그림
       if (!centroid() || centroid().n < 30) horde();
-      when(() => gathered(), () => {
+      when(() => nearest() <= 72, () => {
         const e = enclose();
         draw(circlePts(body(), e.rx, e.ry, 1.05), 2.1, () => sealImpact(e));
       }, 14);
@@ -270,5 +282,5 @@ const Shoot = (() => {
     Game.player.hp = Game.player.maxHp;
   }
 
-  return {toggle, scene, update, reset, drawFx, slowMul, darkness, get on() { return on; }, get drawing() { return !!auto; }};
+  return {toggle, scene, update, reset, drawFx, keepOut, slowMul, darkness, get on() { return on; }, get drawing() { return !!auto; }};
 })();

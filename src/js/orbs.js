@@ -122,6 +122,7 @@ const HealItems = (() => {
 const SoulBell = (() => {
   let list = [], cd = 0;
   function drop(x, y, force = false) {
+    if (typeof Shoot !== 'undefined' && Shoot.on) return;   // 촬영 모드: 드롭 아이템 없음
     if (list.length || (!force && cd > 0)) return;
     list.push({x, y, vy: -70, z: 0, t: 0});
     cd = CFG.bell.cooldown;

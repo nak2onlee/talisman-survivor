@@ -173,7 +173,7 @@ const Events = (() => {
   }
 
   // ---------- 보물 상자 (보물 도깨비가 떨굼): 주우면 바로 레벨업
-  function dropTreasure(x, y) { treasures.push({x, y, t: 0, z: 0, vy: -70}); }
+  function dropTreasure(x, y) { if (Shoot.on) return; treasures.push({x, y, t: 0, z: 0, vy: -70}); }
   function updateTreasures(dt, P) {
     for (const it of treasures) {
       it.t += dt;

@@ -638,6 +638,7 @@ const Game = {
 
     if (!Shoot.on) { this.updateSpawns(wdt); Events.update(wdt, this); }   // 촬영 모드에서는 평소 요괴·사건이 안 나옴
     EN.update(wdt, P.x, P.y - 6, () => this.hurtPlayer());     // 일반 요괴는 발밑 작은 원으로 (떼로 몰려도 너무 자주 맞지 않게)
+    if (Shoot.on) Shoot.keepOut();                   // 촬영 모드: 요괴가 주인공 몸에 겹치지 않게
     Boss.update(wdt, () => this.hurtPlayer());
     Hazards.update(wdt, P);
     Talismans.update(wdt);
